@@ -1,6 +1,6 @@
 //! Video surface + YouTube-style controls.
 use super::aspect;
-use super::controller::{KeyboardFeedback, Player, CAPTION_MARGIN};
+use super::controller::{KeyboardFeedback, Player, CAPTION_MARGIN, caption_size_at, caption_size_frac, caption_size_percent};
 use crate::i18n::{t as translate, tf};
 use crate::api::json::format_duration;
 use crate::api::services;
@@ -298,6 +298,7 @@ enum Menu {
     /// Subtitles/CC > Options: how captions look
     CaptionOptions,
     CaptionPick(CapField),
+    CaptionSize,
 }
 
 /// One caption look setting, picked from Subtitles/CC > Options (saved with the settings).
@@ -305,12 +306,12 @@ enum Menu {
 enum CapField {
     Font,
     Color,
-    Size,
     Opacity,
     Background,
     BgColor,
     BgOpacity,
     Edge,
+    Align,
 }
 
 pub struct PlayerView {
@@ -328,11 +329,13 @@ pub struct PlayerView {
     menu_closed_at: std::time::Instant,
     seek_bounds: Rc<Cell<Bounds<Pixels>>>,
     vol_bounds: Rc<Cell<Bounds<Pixels>>>,
+    cap_bounds: Rc<Cell<Bounds<Pixels>>>,
     hover_frac: Option<f32>,
     drag_seek: Option<f32>,
     /// A press near the seek bar started a seek; the click layer ignores it.
     zone_seek: Option<Instant>,
     drag_vol: bool,
+    drag_cap: Option<u32>,
     /// pointer on the volume button/slider: in the narrow (Shorts) frame the slider
     /// only slides out then, like YouTube's
     vol_hover: bool,
@@ -371,10 +374,12 @@ impl PlayerView {
             menu_closed_at: std::time::Instant::now() - std::time::Duration::from_secs(5),
             seek_bounds: Rc::new(Cell::new(Bounds::default())),
             vol_bounds: Rc::new(Cell::new(Bounds::default())),
+            cap_bounds: Rc::new(Cell::new(Bounds::default())),
             hover_frac: None,
             drag_seek: None,
             zone_seek: None,
             drag_vol: false,
+            drag_cap: None,
             vol_hover: false,
             last_click: None,
             press: None,
@@ -695,7 +700,7 @@ impl Render for PlayerView {
                 }
                 // PiP: dragging the picture moves the window; in the mini player it
                 // moves the mini player
-                if let Some(origin) = this.pip_press.filter(|_| this.drag_seek.is_none() && !this.drag_vol) {
+                if let Some(origin) = this.pip_press.filter(|_| this.drag_seek.is_none() && !this.drag_vol && this.drag_cap.is_none()) {
                     if (ev.position - origin).magnitude() >= 5. {
                         this.pip_press = None;
                         this.pip_moved = true;
@@ -710,7 +715,7 @@ impl Render for PlayerView {
                 }
                 // a seek or volume drag whose release we missed (something under
                 // the pointer kept it) ends here, where the button was last held
-                if (this.drag_seek.is_some() || this.drag_vol) && ev.pressed_button != Some(MouseButton::Left) {
+                if (this.drag_seek.is_some() || this.drag_vol || this.drag_cap.is_some()) && ev.pressed_button != Some(MouseButton::Left) {
                     this.finish_drag(cx);
                 }
                 if let Some(_) = this.drag_seek {
@@ -720,6 +725,13 @@ impl Render for PlayerView {
                 } else if this.drag_vol {
                     let f = Self::frac_in(this.vol_bounds.get(), ev.position.x);
                     this.player.update(cx, |p, _| p.set_volume_live(f as f64 * 100.0));
+                } else if this.drag_cap.is_some() {
+                    let size = caption_size_at(Self::frac_in(this.cap_bounds.get(), ev.position.x));
+                    if this.drag_cap != Some(size) {
+                        this.drag_cap = Some(size);
+                        this.player.read(cx).set_caption_size_live(size);
+                        cx.notify();
+                    }
                 } else {
                     this.hover_frac = Self::over_seek_bar(this.seek_bounds.get(), ev.position).then(|| Self::frac_in(this.seek_bounds.get(), ev.position.x));
                 }
@@ -2394,6 +2406,10 @@ impl PlayerView {
         if std::mem::take(&mut self.drag_vol) {
             self.player.read(cx).save_volume();
         }
+        if let Some(size) = self.drag_cap.take() {
+            store::update_settings(|s| s.caption_size = size);
+            self.player.read(cx).restyle_captions();
+        }
         cx.notify();
     }
 
@@ -2723,30 +2739,32 @@ impl PlayerView {
                 }
             }
             Menu::CaptionOptions => {
-                use crate::player::controller::{CAPTION_COLORS, CAPTION_EDGES, CAPTION_FONTS, CAPTION_OPACITIES, CAPTION_SIZES};
+                use crate::player::controller::{CAPTION_ALIGNS, CAPTION_COLORS, CAPTION_EDGES, CAPTION_FONTS, CAPTION_OPACITIES};
                 let s = store::settings_snapshot();
                 fn name<T: PartialEq>(list: &[(T, &'static str)], v: &T) -> String {
                     translate(list.iter().find(|(k, _)| k == v).map(|(_, l)| *l).unwrap_or("Custom")).to_string()
                 }
                 let font = CAPTION_FONTS.iter().find(|(k, _)| *k == s.caption_font).map(|(_, l)| *l).unwrap_or("Sans-serif");
                 let edge = CAPTION_EDGES.iter().find(|(k, _)| *k == s.caption_edge).map(|(_, l)| *l).unwrap_or("Outline and shadow");
+                let align = CAPTION_ALIGNS.iter().find(|(k, _)| *k == s.caption_align).map(|(_, l)| *l).unwrap_or("Center");
                 let mut rows = vec![
-                    (CapField::Font, "Font family", translate(font).to_string()),
-                    (CapField::Color, "Font color", name(CAPTION_COLORS, &s.caption_color)),
-                    (CapField::Size, "Font size", name(CAPTION_SIZES, &s.caption_size)),
-                    (CapField::Opacity, "Font opacity", name(CAPTION_OPACITIES, &s.caption_opacity)),
-                    (CapField::Background, "Background", translate(if s.caption_background { "On" } else { "Off" }).to_string()),
+                    (Menu::CaptionPick(CapField::Font), "Font family", translate(font).to_string()),
+                    (Menu::CaptionPick(CapField::Color), "Font color", name(CAPTION_COLORS, &s.caption_color)),
+                    (Menu::CaptionSize, "Font size", format!("{}%", caption_size_percent(s.caption_size))),
+                    (Menu::CaptionPick(CapField::Align), "Alignment", translate(align).to_string()),
+                    (Menu::CaptionPick(CapField::Opacity), "Font opacity", name(CAPTION_OPACITIES, &s.caption_opacity)),
+                    (Menu::CaptionPick(CapField::Background), "Background", translate(if s.caption_background { "On" } else { "Off" }).to_string()),
                 ];
                 if s.caption_background {
-                    rows.push((CapField::BgColor, "Background color", name(CAPTION_COLORS, &s.caption_bg_color)));
-                    rows.push((CapField::BgOpacity, "Background opacity", name(CAPTION_OPACITIES, &s.caption_bg_opacity)));
+                    rows.push((Menu::CaptionPick(CapField::BgColor), "Background color", name(CAPTION_COLORS, &s.caption_bg_color)));
+                    rows.push((Menu::CaptionPick(CapField::BgOpacity), "Background opacity", name(CAPTION_OPACITIES, &s.caption_bg_opacity)));
                 } else {
-                    rows.push((CapField::Edge, "Character edge style", translate(edge).to_string()));
+                    rows.push((Menu::CaptionPick(CapField::Edge), "Character edge style", translate(edge).to_string()));
                 }
                 panel = panel.child(header("Options", Menu::Captions, cx));
-                for (i, (field, label, value)) in rows.into_iter().enumerate() {
+                for (i, (target, label, value)) in rows.into_iter().enumerate() {
                     panel = panel.child(row(SharedString::from(format!("co-{i}")), None, translate(label).into(), Some(value), false).on_click(cx.listener(move |t, _, _, cx| {
-                        t.menu = Some(Menu::CaptionPick(field));
+                        t.menu = Some(target);
                         cx.notify();
                     })));
                 }
@@ -2761,13 +2779,59 @@ impl PlayerView {
                         s.caption_bg_color = d.caption_bg_color;
                         s.caption_bg_opacity = d.caption_bg_opacity;
                         s.caption_edge = d.caption_edge;
+                        s.caption_align = d.caption_align;
                     });
                     t.player.read(cx).restyle_captions();
                     cx.notify();
                 })));
             }
+            Menu::CaptionSize => {
+                let size = self.drag_cap.unwrap_or_else(|| store::settings_snapshot().caption_size);
+                let frac = caption_size_frac(size);
+                let bounds = self.cap_bounds.clone();
+                panel = panel.child(header("Font size", Menu::CaptionOptions, cx)).child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_3()
+                        .px_4()
+                        .h_12()
+                        .child(div().flex_none().text_xs().text_color(white()).child("A"))
+                        .child(
+                            div()
+                                .id("cap-size-slider")
+                                .relative()
+                                .flex_1()
+                                .py_3()
+                                .cursor_pointer()
+                                .child(canvas(move |b, _, _| bounds.set(b), |_, _, _, _| {}).absolute().size_full())
+                                .child(
+                                    div()
+                                        .relative()
+                                        .w_full()
+                                        .h(px(4.))
+                                        .rounded_full()
+                                        .bg(hsla(0., 0., 1., 0.3))
+                                        .child(div().h_full().rounded_full().w(relative(frac)).bg(white()))
+                                        .child(div().absolute().top(px(-4.)).left(relative(frac)).ml(px(-6.)).size(px(12.)).rounded_full().bg(white())),
+                                )
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, ev: &MouseDownEvent, _, cx| {
+                                        cx.stop_propagation();
+                                        let size = caption_size_at(Self::frac_in(this.cap_bounds.get(), ev.position.x));
+                                        this.drag_cap = Some(size);
+                                        this.player.read(cx).set_caption_size_live(size);
+                                        cx.notify();
+                                    }),
+                                ),
+                        )
+                        .child(div().flex_none().text_xl().text_color(white()).child("A"))
+                        .child(div().flex_none().w_12().text_right().text_sm().text_color(hsla(0., 0., 1., 0.7)).child(format!("{}%", caption_size_percent(size)))),
+                );
+            }
             Menu::CaptionPick(field) => {
-                use crate::player::controller::{CAPTION_COLORS, CAPTION_EDGES, CAPTION_FONTS, CAPTION_OPACITIES, CAPTION_SIZES};
+                use crate::player::controller::{CAPTION_ALIGNS, CAPTION_COLORS, CAPTION_EDGES, CAPTION_FONTS, CAPTION_OPACITIES};
                 type Set = Rc<dyn Fn(&mut store::Settings)>;
                 fn num(list: &'static [(u32, &'static str)], cur: u32, set: fn(&mut store::Settings, u32)) -> Vec<(&'static str, bool, Set)> {
                     list.iter().map(|&(v, l)| (l, v == cur, Rc::new(move |s: &mut store::Settings| set(s, v)) as Set)).collect()
@@ -2779,12 +2843,12 @@ impl PlayerView {
                 let (title, choices) = match field {
                     CapField::Font => ("Font family", text(CAPTION_FONTS, &s.caption_font, |s, v| s.caption_font = v.into())),
                     CapField::Color => ("Font color", num(CAPTION_COLORS, s.caption_color, |s, v| s.caption_color = v)),
-                    CapField::Size => ("Font size", num(CAPTION_SIZES, s.caption_size, |s, v| s.caption_size = v)),
                     CapField::Opacity => ("Font opacity", num(CAPTION_OPACITIES, s.caption_opacity, |s, v| s.caption_opacity = v)),
                     CapField::Background => ("Background", num(&[(0, "Off"), (1, "On")], s.caption_background as u32, |s, v| s.caption_background = v == 1)),
                     CapField::BgColor => ("Background color", num(CAPTION_COLORS, s.caption_bg_color, |s, v| s.caption_bg_color = v)),
                     CapField::BgOpacity => ("Background opacity", num(CAPTION_OPACITIES, s.caption_bg_opacity, |s, v| s.caption_bg_opacity = v)),
                     CapField::Edge => ("Character edge style", text(CAPTION_EDGES, &s.caption_edge, |s, v| s.caption_edge = v.into())),
+                    CapField::Align => ("Alignment", text(CAPTION_ALIGNS, &s.caption_align, |s, v| s.caption_align = v.into())),
                 };
                 panel = panel.child(header(title, Menu::CaptionOptions, cx));
                 for (i, (label, active, set)) in choices.into_iter().enumerate() {
