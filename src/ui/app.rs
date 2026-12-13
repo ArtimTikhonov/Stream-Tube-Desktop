@@ -1094,6 +1094,73 @@ mod watch_page_live {
         });
     }
 
+    #[cfg(windows)]
+    fn hwnd_state(window: &Window) -> Option<(bool, bool)> {
+        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        #[link(name = "user32")]
+        unsafe extern "system" {
+            fn IsWindowVisible(hwnd: isize) -> i32;
+            fn IsIconic(hwnd: isize) -> i32;
+        }
+        let RawWindowHandle::Win32(h) = HasWindowHandle::window_handle(window).ok()?.as_raw() else { return None };
+        let hwnd = h.hwnd.get();
+        Some(unsafe { (IsWindowVisible(hwnd) != 0, IsIconic(hwnd) != 0) })
+    }
+
+    /// #308: the picture-in-picture window stays on screen when the main window is
+    /// minimized (as automatic picture-in-picture expects).
+    #[::core::prelude::v1::test]
+    #[ignore = "starts native windows and plays a public YouTube video"]
+    fn picture_in_picture_stays_when_the_main_window_is_minimized() {
+        run_app(size(px(1280.), px(800.)), |s| { s.background_play = true; s.auto_pip = false; }, async move |window, app, cx| {
+            window.update(cx, |_, w, cx| app.update(cx, |app, cx| app.go(Route::Watch { id: "dQw4w9WgXcQ".into(), playlist: None, start: Some(5.) }, w, cx)))?;
+            let p = cx.update(|cx| player(cx));
+            for _ in 0..100 {
+                cx.background_executor().timer(Duration::from_millis(150)).await;
+                if cx.update(|cx| p.read(cx).time > 5.5) { break; }
+            }
+            cx.update(|cx| crate::ui::pip::open(cx));
+            cx.background_executor().timer(Duration::from_millis(800)).await;
+            let pip = cx.update(|cx| crate::ui::pip::handle(cx)).ok_or_else(|| anyhow::anyhow!("no picture-in-picture window"))?;
+            window.update(cx, |_, w, _| w.minimize_window())?;
+            cx.background_executor().timer(Duration::from_millis(1200)).await;
+            let main = window.update(cx, |_, w, _| hwnd_state(w))?;
+            let state = pip.update(cx, |_, w, _| hwnd_state(w))?;
+            eprintln!("main (visible, minimized) {main:?}, picture-in-picture {state:?}");
+            anyhow::ensure!(main.is_some_and(|m| m.1), "the main window did not minimize");
+            anyhow::ensure!(state == Some((true, false)), "picture-in-picture went away with the main window: {state:?}");
+            Ok(())
+        });
+    }
+
+    /// #574: a very long query stays inside the search box: the window's buttons
+    /// keep their place at the right edge.
+    #[::core::prelude::v1::test]
+    #[ignore = "starts a native window"]
+    fn a_long_search_query_stays_inside_the_search_box() {
+        run_app(size(px(1100.), px(700.)), |_| {}, async move |window, app, cx| {
+            cx.background_executor().timer(Duration::from_millis(500)).await;
+            let close_right = |cx: &mut AsyncApp| -> anyhow::Result<(Pixels, Pixels)> {
+                window.update(cx, |_, w, _| w.refresh())?;
+                let viewport = window.update(cx, |_, w, _| w.viewport_size())?;
+                let close = CONTROL_RECTS.with(|r| {
+                    let r = r.borrow();
+                    r.0.iter().chain(r.1.iter()).filter(|(a, _)| *a == WindowControlArea::Close).map(|(_, b)| b.right()).fold(px(0.), |a, b| a.max(b))
+                });
+                Ok((close, viewport.width))
+            };
+            let (before, width) = close_right(cx)?;
+            let long = "a very long search query that keeps going ".repeat(12);
+            window.update(cx, |_, w, cx| app.update(cx, |a, cx| a.search.update(cx, |s, cx| s.set_value(long.clone(), w, cx))))?;
+            cx.background_executor().timer(Duration::from_millis(400)).await;
+            let (after, _) = close_right(cx)?;
+            eprintln!("close button right edge: {before:?} -> {after:?} (window {width:?})");
+            anyhow::ensure!(before > px(0.), "no close button found");
+            anyhow::ensure!(after <= width + px(1.) && (after - before).abs() < px(1.), "the long query pushed the window buttons from {before:?} to {after:?}");
+            Ok(())
+        });
+    }
+
     /// #529: in the normal (not theater) layout the live chat is as tall as the
     /// player, so its list scrolls and its input stays on screen.
     #[::core::prelude::v1::test]
@@ -3550,6 +3617,9 @@ impl AppView {
                             .border_1()
                             .border_color(p.border)
                             .bg(if p.dark { rgb(0x121212).into() } else { p.bg })
+                            // a long query scrolls inside the box instead of widening it (#574)
+                            .min_w_0()
+                            .overflow_hidden()
                             .child(Input::new(&self.search).appearance(false).cleanable(true)),
                     )
                     .child(
@@ -3604,11 +3674,13 @@ impl AppView {
                                             .when(sel == Some(i), |d| d.bg(p.hover))
                                             .hover(move |st| st.bg(p.hover))
                                             .child(icon(if is_hist { "history" } else { "search" }).size_4().text_color(p.text2))
-                                            .child(div().flex_1().text_color(p.text).font_weight(FontWeight::MEDIUM).child(s))
+                                            // one line, cut with "…", so long queries stay inside the list (#574)
+                                            .child(div().flex_1().min_w_0().truncate().text_color(p.text).font_weight(FontWeight::MEDIUM).child(s))
                                             .when(is_hist, |d| {
                                                 d.child(
                                                     div()
                                                         .id(SharedString::from(format!("sugx-{i}")))
+                                                        .flex_none()
                                                         .text_xs()
                                                         .text_color(p.link)
                                                         .child(t("Remove"))
