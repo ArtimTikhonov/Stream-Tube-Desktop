@@ -40,6 +40,21 @@ class LiveChatTest {
         assertEquals(3000L, b.timeoutMs)
     }
 
+    @Test fun tokensCarryTheSendParamsAndTheStreamsChannel() {
+        val r = InnerTube.parse(
+            """{"contents":{"twoColumnWatchNextResults":{"results":{"results":{"contents":[
+              {"videoSecondaryInfoRenderer":{"owner":{"videoOwnerRenderer":{"navigationEndpoint":{"browseEndpoint":{"browseId":"UCabc"}}}}}}]}}},
+              "conversationBar":{"liveChatRenderer":{
+                "continuations":[{"reloadContinuationData":{"continuation":"0ofMyAN0ggEMCAQYAA"}}],
+                "actionPanel":{"liveChatMessageInputRenderer":{"sendButton":{"buttonRenderer":{"serviceEndpoint":{"sendLiveChatMessageEndpoint":{"params":"P1"}}}}}}}}}}"""
+        )
+        val t = LiveChat.tokensFrom(r)!!
+        assertEquals("P1", t.sendParams)
+        assertEquals("UCabc", t.channelId)
+        // a handle-only owner has no channel id to send with
+        assertNull(LiveChat.channelIdFrom(InnerTube.parse("""{"videoOwnerRenderer":{"navigationEndpoint":{"browseEndpoint":{"browseId":"@x"}}}}""")))
+    }
+
     @Test fun sendParamsMatchTheDesktopApp() {
         assertEquals(
             "Q2lrcUp3b1lWVU4xUVZoR2EyZHpkekZNTjNoaFEyWnVaRFZLU2s5M0VndHFaa3RtVUdaNVNsSmtheEFCR0FRJTNE",

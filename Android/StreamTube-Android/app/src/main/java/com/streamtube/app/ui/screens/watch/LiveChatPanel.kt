@@ -140,7 +140,11 @@ fun LiveChatContent(chat: LiveChatController, modifier: Modifier = Modifier) {
                     val text = draft.trim()
                     if (text.isNotEmpty() && !st.sending) scope.launch {
                         val err = chat.send(text)
-                        if (err == null) draft = "" else actions.toast(err)
+                        when {
+                            err == null -> draft = ""
+                            err.contains("Sign in with Google") -> actions.toast(err, "Sign in") { actions.openAccount() }
+                            else -> actions.toast(err)
+                        }
                     }
                 }
                 TextField(
