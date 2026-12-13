@@ -93,6 +93,7 @@ pub struct Settings {
     pub dearrow_thumbnails: bool,
     pub ryd: bool,
     // Distraction-free / content filtering
+    pub hide_home_feed: bool,
     pub hide_shorts: bool,
     pub hide_live: bool,
     pub hide_upcoming: bool,
@@ -265,6 +266,7 @@ impl Default for Settings {
             dearrow_titles: false,
             dearrow_thumbnails: false,
             ryd: true,
+            hide_home_feed: false,
             hide_shorts: false,
             hide_live: false,
             hide_upcoming: false,
@@ -1706,6 +1708,13 @@ pub fn set_rating(video_id: &str, r: i8) {
 
 #[cfg(test)]
 mod settings_tests {
+    #[test]
+    fn hide_home_feed_is_opt_in() {
+        assert!(!settings_from_value(serde_json::json!({})).hide_home_feed);
+        let settings = Settings { hide_home_feed: true, ..Settings::default() };
+        assert!(settings_from_value(serde_json::to_value(settings).unwrap()).hide_home_feed);
+    }
+
     use super::*;
 
     #[test]
