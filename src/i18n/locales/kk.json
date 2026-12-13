@@ -210,8 +210,8 @@
   "No submissions yet for this ID. Segments you submit will count here.": "Бұл ID үшін әлі жіберілмеген. Жіберген сегменттеріңіз осы жерде есептеледі.",
   "Your SponsorBlock stats": "Сіздің Спонсорыңыз",
   "Unblock": "Бұғаттан шығару",
-"Hide Home feed": "Басты бет лентасын жасыру",
-"Keep recommendations off Home until you select a category": "Санат таңдалғанша Басты бетте ұсыныстарды көрсетпеу",
+  "Hide Home feed": "Басты бет лентасын жасыру",
+  "Keep recommendations off Home until you select a category": "Санат таңдалғанша Басты бетте ұсыныстарды көрсетпеу",
   "Hide Shorts": "Қысқартуларды жасыру",
   "Hide live streams": "Тіркеу",
   "Hide upcoming / premieres": "Болашақ / премьераларды жасыру",
@@ -467,7 +467,7 @@
   "Connection speed": "Байланыс жылдамдығы",
   "Buffered data": "Буферленген деректер",
   "Read from Shorts preload": "Shorts алдын ала жүктеуінен оқылған деректер",
-"Scroll over video to change volume": "Дыбыс деңгейін өзгерту үшін бейне үстінен жылжытыңыз",
+  "Scroll over video to change volume": "Дыбыс деңгейін өзгерту үшін бейне үстінен жылжытыңыз",
   "Volume": "Дыбыс деңгейі",
   "Speed": "Жылдамдығы",
   "A/V sync": "Дыбыс пен бейнені синхрондау",
@@ -930,7 +930,7 @@
   "Character edge style": "Таңба жиегінің мәнері",
   "Reset": "Қалпына келтіру",
   "Custom": "Реттелмелі",
-"Video rotation": "Бейнені бұру",
+  "Video rotation": "Бейнені бұру",
   "Aspect ratio": "Арақатынас",
   "Aspect ratio: {0}": "Арақатынас: {0}",
   "Couldn't save to that YouTube playlist": "Сол YouTube ойнату тізіміне сақтау мүмкін болмады",
@@ -980,5 +980,8 @@
   "Full-resolution rendering": "Толық ажыратымдылықта көрсету",
   "Render video at its native size, up to 4K, instead of downscaling it to the player. Sharper, but uses more CPU and GPU": "Бейнені ойнатқышқа сыйдыру үшін кішірейтпей, 4K-қа дейінгі бастапқы өлшемінде көрсету. Анығырақ, бірақ CPU мен GPU көбірек жұмсалады",
   "Minimize to miniplayer / Picture-in-Picture when closing a video": "Видеоны жапқанда шағын ойнатқышқа / сурет ішіндегі суретке кішірейту",
-  "Keep playing in the mini player after you leave a video page or close its tab. Off: stop playback.": "Видео бетінен шыққаннан немесе оның қойындысын жапқаннан кейін шағын ойнатқышта ойнатуды жалғастыру. Өшірулі: ойнатуды тоқтату."
+  "Keep playing in the mini player after you leave a video page or close its tab. Off: stop playback.": "Видео бетінен шыққаннан немесе оның қойындысын жапқаннан кейін шағын ойнатқышта ойнатуды жалғастыру. Өшірулі: ойнатуды тоқтату.",
+  "No comments yet": "Әзірге пікір жоқ",
+  "Your browser session expired, so videos you watch don't reach your YouTube history": "Браузер сеансының мерзімі бітті, сондықтан көрген бейнелеріңіз YouTube тарихына түспейді",
+  "{0}: YouTube no longer accepts this browser session, so videos you watch here don't reach your YouTube history. Connect it again": "{0}: YouTube бұл браузер сеансын енді қабылдамайды, сондықтан мұнда көрген бейнелеріңіз YouTube тарихына түспейді. Қайта қосыңыз"
 }

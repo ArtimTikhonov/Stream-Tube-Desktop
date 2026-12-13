@@ -980,5 +980,8 @@
   "Full-resolution rendering": "Renderização em resolução completa",
   "Render video at its native size, up to 4K, instead of downscaling it to the player. Sharper, but uses more CPU and GPU": "Reproduz o vídeo em seu tamanho nativo, até 4K, em vez de reduzi-lo ao player. Mais nítido, mas usa mais CPU e GPU",
   "Minimize to miniplayer / Picture-in-Picture when closing a video": "Minimizar para o minireprodutor / picture-in-picture ao fechar um vídeo",
-  "Keep playing in the mini player after you leave a video page or close its tab. Off: stop playback.": "Continuar reproduzindo no minireprodutor depois de sair da página de um vídeo ou fechar a aba. Desligado: parar a reprodução."
+  "Keep playing in the mini player after you leave a video page or close its tab. Off: stop playback.": "Continuar reproduzindo no minireprodutor depois de sair da página de um vídeo ou fechar a aba. Desligado: parar a reprodução.",
+  "No comments yet": "Ainda não há comentários",
+  "Your browser session expired, so videos you watch don't reach your YouTube history": "Sua sessão do navegador expirou, então os vídeos que você assiste não chegam ao seu histórico do YouTube",
+  "{0}: YouTube no longer accepts this browser session, so videos you watch here don't reach your YouTube history. Connect it again": "{0}: o YouTube não aceita mais esta sessão do navegador, então os vídeos que você assiste aqui não chegam ao seu histórico do YouTube. Conecte-a novamente"
 }

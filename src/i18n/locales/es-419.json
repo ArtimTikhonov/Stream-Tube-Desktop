@@ -210,8 +210,8 @@
   "No submissions yet for this ID. Segments you submit will count here.": "Aún no hay envíos para este ID. Los segmentos que envíes se contarán aquí.",
   "Your SponsorBlock stats": "Tus estadísticas de SponsorBlock",
   "Unblock": "Desbloquear",
-"Hide Home feed": "Ocultar el feed de Inicio",
-"Keep recommendations off Home until you select a category": "No mostrar recomendaciones en Inicio hasta que selecciones una categoría",
+  "Hide Home feed": "Ocultar el feed de Inicio",
+  "Keep recommendations off Home until you select a category": "No mostrar recomendaciones en Inicio hasta que selecciones una categoría",
   "Hide Shorts": "Ocultar Shorts",
   "Hide live streams": "Ocultar transmisiones en vivo",
   "Hide upcoming / premieres": "Ocultar próximos estrenos y preestrenos",
@@ -462,7 +462,7 @@
   "Connection speed": "Velocidad de conexión",
   "Buffered data": "Datos en búfer",
   "Read from Shorts preload": "Leído desde la precarga de Shorts",
-"Scroll over video to change volume": "Desliza sobre el video para cambiar el volumen",
+  "Scroll over video to change volume": "Desliza sobre el video para cambiar el volumen",
   "Volume": "Volumen",
   "Speed": "Velocidad",
   "A/V sync": "Sincronización A/V",
@@ -921,7 +921,7 @@
   "Character edge style": "Estilo del borde de los caracteres",
   "Reset": "Restablecer",
   "Custom": "Personalizado",
-"Video rotation": "Rotación del video",
+  "Video rotation": "Rotación del video",
   "Aspect ratio": "Relación de aspecto",
   "Aspect ratio: {0}": "Relación de aspecto: {0}",
   "Couldn't save to that YouTube playlist": "No se pudo guardar en esa lista de YouTube",
@@ -980,5 +980,8 @@
   "Full-resolution rendering": "Renderizado a resolución completa",
   "Render video at its native size, up to 4K, instead of downscaling it to the player. Sharper, but uses more CPU and GPU": "Reproduce el video en su tamaño nativo, hasta 4K, en lugar de reducirlo al reproductor. Más nítido, pero usa más CPU y GPU",
   "Minimize to miniplayer / Picture-in-Picture when closing a video": "Minimizar al minirreproductor / imagen en imagen al cerrar un video",
-  "Keep playing in the mini player after you leave a video page or close its tab. Off: stop playback.": "Seguir reproduciendo en el minirreproductor después de salir de un video o cerrar su pestaña. Desactivado: detener la reproducción."
+  "Keep playing in the mini player after you leave a video page or close its tab. Off: stop playback.": "Seguir reproduciendo en el minirreproductor después de salir de un video o cerrar su pestaña. Desactivado: detener la reproducción.",
+  "No comments yet": "Aún no hay comentarios",
+  "Your browser session expired, so videos you watch don't reach your YouTube history": "Tu sesión del navegador caducó, así que los videos que mires no llegan a tu historial de YouTube",
+  "{0}: YouTube no longer accepts this browser session, so videos you watch here don't reach your YouTube history. Connect it again": "{0}: YouTube ya no acepta esta sesión del navegador, así que los videos que mires aquí no llegan a tu historial de YouTube. Vuelve a conectarla"
 }

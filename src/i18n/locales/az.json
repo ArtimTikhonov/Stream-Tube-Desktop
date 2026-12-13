@@ -210,8 +210,8 @@
   "No submissions yet for this ID. Segments you submit will count here.": "Bu ID üçün hələ göndərmə yoxdur. Göndərdiyiniz hissələr burada hesablanacaq.",
   "Your SponsorBlock stats": "Sponsorunuz",
   "Unblock": "Blokdan çıxar",
-"Hide Home feed": "Ana səhifə lentini gizlət",
-"Keep recommendations off Home until you select a category": "Kateqoriya seçənə qədər Ana səhifədə tövsiyələri göstərmə",
+  "Hide Home feed": "Ana səhifə lentini gizlət",
+  "Keep recommendations off Home until you select a category": "Kateqoriya seçənə qədər Ana səhifədə tövsiyələri göstərmə",
   "Hide Shorts": "Qısa yolları gizlət",
   "Hide live streams": "Yay axınlarını gizlət",
   "Hide upcoming / premieres": "Gələcək / ilklər gizlət",
@@ -467,7 +467,7 @@
   "Connection speed": "Bağlantı sürəti",
   "Buffered data": "Ara yaddaş məlumatı",
   "Read from Shorts preload": "Shorts öncədən yükləməsindən oxunan",
-"Scroll over video to change volume": "Səsi dəyişmək üçün video üzərində sürüşdürün",
+  "Scroll over video to change volume": "Səsi dəyişmək üçün video üzərində sürüşdürün",
   "Volume": "Səs səviyyəsi",
   "Speed": "Sür'ət",
   "A/V sync": "Səs və video sinxronizasiyası",
@@ -930,7 +930,7 @@
   "Character edge style": "Simvol kənarının üslubu",
   "Reset": "Sıfırla",
   "Custom": "Fərdi",
-"Video rotation": "Videonun fırlanması",
+  "Video rotation": "Videonun fırlanması",
   "Aspect ratio": "Görüntü nisbəti",
   "Aspect ratio: {0}": "Görüntü nisbəti: {0}",
   "Couldn't save to that YouTube playlist": "Həmin YouTube pleylistinə saxlamaq alınmadı",
@@ -980,5 +980,8 @@
   "Full-resolution rendering": "Tam ayırdetmə ilə göstərmə",
   "Render video at its native size, up to 4K, instead of downscaling it to the player. Sharper, but uses more CPU and GPU": "Videonu pleyerə sığdırmaq üçün kiçiltmək əvəzinə öz ölçüsündə, 4K-a qədər göstər. Daha kəskin, lakin daha çox CPU və GPU istifadə edir",
   "Minimize to miniplayer / Picture-in-Picture when closing a video": "Videonu bağlayarkən mini pleyerə / şəkil içində şəkil rejiminə kiçilt",
-  "Keep playing in the mini player after you leave a video page or close its tab. Off: stop playback.": "Video səhifəsindən çıxdıqdan və ya onun vərəqini bağladıqdan sonra mini pleyerdə oxutmağa davam et. Söndürülüb: oxutmanı dayandır."
+  "Keep playing in the mini player after you leave a video page or close its tab. Off: stop playback.": "Video səhifəsindən çıxdıqdan və ya onun vərəqini bağladıqdan sonra mini pleyerdə oxutmağa davam et. Söndürülüb: oxutmanı dayandır.",
+  "No comments yet": "Hələ şərh yoxdur",
+  "Your browser session expired, so videos you watch don't reach your YouTube history": "Brauzer sessiyasının vaxtı bitdi, ona görə izlədiyiniz videolar YouTube tarixçənizə düşmür",
+  "{0}: YouTube no longer accepts this browser session, so videos you watch here don't reach your YouTube history. Connect it again": "{0}: YouTube bu brauzer sessiyasını artıq qəbul etmir, ona görə burada izlədiyiniz videolar YouTube tarixçənizə düşmür. Yenidən qoşun"
 }

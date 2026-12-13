@@ -938,7 +938,6 @@
   "Loading your YouTube playlists…": "Загрузка ваших плейлистов YouTube…",
   "No settings match your search": "Нет настроек, соответствующих запросу",
   "Not interested": "Не интересует",
-
   "Playing in picture-in-picture": "Воспроизводится в режиме «картинка в картинке»",
   "Quit": "Выйти",
   "Return to player": "Вернуться к проигрывателю",
@@ -981,5 +980,8 @@
   "Full-resolution rendering": "Рендеринг в полном разрешении",
   "Render video at its native size, up to 4K, instead of downscaling it to the player. Sharper, but uses more CPU and GPU": "Показывать видео в исходном размере, до 4K, не уменьшая его под плеер. Четче, но нагружает процессор и видеокарту",
   "Minimize to miniplayer / Picture-in-Picture when closing a video": "Сворачивать в мини-плеер / «картинку в картинке» при закрытии видео",
-  "Keep playing in the mini player after you leave a video page or close its tab. Off: stop playback.": "Продолжать воспроизведение в мини-плеере после ухода со страницы видео или закрытия вкладки. Выкл.: остановить воспроизведение."
+  "Keep playing in the mini player after you leave a video page or close its tab. Off: stop playback.": "Продолжать воспроизведение в мини-плеере после ухода со страницы видео или закрытия вкладки. Выкл.: остановить воспроизведение.",
+  "No comments yet": "Комментариев пока нет",
+  "Your browser session expired, so videos you watch don't reach your YouTube history": "Сеанс браузера истёк, поэтому просмотренные видео не попадают в историю YouTube",
+  "{0}: YouTube no longer accepts this browser session, so videos you watch here don't reach your YouTube history. Connect it again": "{0}: YouTube больше не принимает этот сеанс браузера, поэтому просмотренные здесь видео не попадают в историю YouTube. Подключите его снова"
 }

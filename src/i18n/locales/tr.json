@@ -210,8 +210,8 @@
   "No submissions yet for this ID. Segments you submit will count here.": "Bu kimlik için henüz gönderim yok. Gönderdiğiniz bölümler burada sayılır.",
   "Your SponsorBlock stats": "SponsorBlock istatistikleriniz",
   "Unblock": "Engeli kaldır",
-"Hide Home feed": "Ana Sayfa akışını gizle",
-"Keep recommendations off Home until you select a category": "Bir kategori seçene kadar Ana Sayfa'da önerileri gösterme",
+  "Hide Home feed": "Ana Sayfa akışını gizle",
+  "Keep recommendations off Home until you select a category": "Bir kategori seçene kadar Ana Sayfa'da önerileri gösterme",
   "Hide Shorts": "Shorts videolarını gizle",
   "Hide live streams": "Canlı yayınları gizle",
   "Hide upcoming / premieres": "Yaklaşan / ilk gösterimleri gizle",
@@ -467,7 +467,7 @@
   "Connection speed": "Bağlantı hızı",
   "Buffered data": "Arabellekteki veri",
   "Read from Shorts preload": "Shorts ön yüklemesinden okunan veri",
-"Scroll over video to change volume": "Sesi değiştirmek için videonun üzerinde kaydırın",
+  "Scroll over video to change volume": "Sesi değiştirmek için videonun üzerinde kaydırın",
   "Volume": "Ses",
   "Speed": "Hız",
   "A/V sync": "Ses ve görüntü eşitlemesi",
@@ -930,7 +930,7 @@
   "Character edge style": "Karakter kenarı stili",
   "Reset": "Sıfırla",
   "Custom": "Özel",
-"Video rotation": "Video döndürme",
+  "Video rotation": "Video döndürme",
   "Aspect ratio": "En boy oranı",
   "Aspect ratio: {0}": "En boy oranı: {0}",
   "Couldn't save to that YouTube playlist": "Bu YouTube oynatma listesine kaydedilemedi",
@@ -980,5 +980,8 @@
   "Full-resolution rendering": "Tam çözünürlükte işleme",
   "Render video at its native size, up to 4K, instead of downscaling it to the player. Sharper, but uses more CPU and GPU": "Videoyu oynatıcıya sığdırmak için küçültmek yerine kendi boyutunda, 4K'ya kadar işle. Daha net, ancak daha fazla CPU ve GPU kullanır",
   "Minimize to miniplayer / Picture-in-Picture when closing a video": "Video kapatılırken mini oynatıcıya / resim içinde resim moduna küçült",
-  "Keep playing in the mini player after you leave a video page or close its tab. Off: stop playback.": "Video sayfasından ayrıldıktan veya sekmesini kapattıktan sonra mini oynatıcıda oynatmaya devam et. Kapalı: oynatmayı durdur."
+  "Keep playing in the mini player after you leave a video page or close its tab. Off: stop playback.": "Video sayfasından ayrıldıktan veya sekmesini kapattıktan sonra mini oynatıcıda oynatmaya devam et. Kapalı: oynatmayı durdur.",
+  "No comments yet": "Henüz yorum yok",
+  "Your browser session expired, so videos you watch don't reach your YouTube history": "Tarayıcı oturumunuzun süresi doldu, bu yüzden izlediğiniz videolar YouTube geçmişinize eklenmiyor",
+  "{0}: YouTube no longer accepts this browser session, so videos you watch here don't reach your YouTube history. Connect it again": "{0}: YouTube bu tarayıcı oturumunu artık kabul etmiyor, bu yüzden burada izlediğiniz videolar YouTube geçmişinize eklenmiyor. Yeniden bağlayın"
 }

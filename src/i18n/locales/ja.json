@@ -210,8 +210,8 @@
   "No submissions yet for this ID. Segments you submit will count here.": "この ID に対してはまだ提出がありません。提出したセグメントはここで計算されます。",
   "Your SponsorBlock stats": "あなたのスポンサーブロックの統計",
   "Unblock": "ブロックを解除",
-"Hide Home feed": "ホームフィードを隠す",
-"Keep recommendations off Home until you select a category": "カテゴリを選択するまでホームにおすすめを表示しない",
+  "Hide Home feed": "ホームフィードを隠す",
+  "Keep recommendations off Home until you select a category": "カテゴリを選択するまでホームにおすすめを表示しない",
   "Hide Shorts": "ショートカットを隠す",
   "Hide live streams": "ライブストリームを隠す",
   "Hide upcoming / premieres": "予定中の作品/初回放送作品を隠す",
@@ -467,7 +467,7 @@
   "Connection speed": "接続速度",
   "Buffered data": "バッファーデータ",
   "Read from Shorts preload": "ショートの先読みから読み込んだデータ",
-"Scroll over video to change volume": "動画上でスクロールして音量を変更",
+  "Scroll over video to change volume": "動画上でスクロールして音量を変更",
   "Volume": "音量",
   "Speed": "スピード",
   "A/V sync": "音声と映像の同期",
@@ -930,7 +930,7 @@
   "Character edge style": "文字の縁取り",
   "Reset": "リセット",
   "Custom": "カスタム",
-"Video rotation": "動画の回転",
+  "Video rotation": "動画の回転",
   "Aspect ratio": "アスペクト比",
   "Aspect ratio: {0}": "アスペクト比: {0}",
   "Couldn't save to that YouTube playlist": "その YouTube 再生リストに保存できませんでした",
@@ -980,5 +980,8 @@
   "Full-resolution rendering": "フル解像度でレンダリング",
   "Render video at its native size, up to 4K, instead of downscaling it to the player. Sharper, but uses more CPU and GPU": "プレーヤーに合わせて縮小せず、最大4Kの元のサイズで動画を描画します。より鮮明ですが、CPUとGPUを多く使います",
   "Minimize to miniplayer / Picture-in-Picture when closing a video": "動画を閉じるときにミニプレーヤー / ピクチャーインピクチャーに最小化",
-  "Keep playing in the mini player after you leave a video page or close its tab. Off: stop playback.": "動画ページを離れたりタブを閉じた後もミニプレーヤーで再生を続けます。オフ：再生を停止します。"
+  "Keep playing in the mini player after you leave a video page or close its tab. Off: stop playback.": "動画ページを離れたりタブを閉じた後もミニプレーヤーで再生を続けます。オフ：再生を停止します。",
+  "No comments yet": "まだコメントはありません",
+  "Your browser session expired, so videos you watch don't reach your YouTube history": "ブラウザのセッションの有効期限が切れたため、視聴した動画が YouTube の履歴に記録されません",
+  "{0}: YouTube no longer accepts this browser session, so videos you watch here don't reach your YouTube history. Connect it again": "{0}: YouTube がこのブラウザのセッションを受け付けなくなったため、ここで視聴した動画が YouTube の履歴に記録されません。もう一度接続してください"
 }
