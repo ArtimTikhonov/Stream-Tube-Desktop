@@ -153,6 +153,7 @@ pub struct Settings {
     /// edge around the text when there's no background:
     /// "outline-shadow", "outline", "shadow" or "none"
     pub caption_edge: String,
+    pub caption_align: String,
     pub controls_hide_ms: u64,
     pub show_storyboard: bool,
     // SponsorBlock account (private ID, used for voting)
@@ -321,6 +322,7 @@ impl Default for Settings {
             caption_bg_color: 0x000000,
             caption_bg_opacity: 75,
             caption_edge: "outline-shadow".into(),
+            caption_align: "center".into(),
             controls_hide_ms: 2500,
             show_storyboard: true,
             sb_user_id: String::new(),

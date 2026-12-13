@@ -54,6 +54,7 @@ const BACK_CACHE_SIZE: &str = "12MiB";
 
 /// The caption margin (mpv's 720-line scale) while the controls are hidden.
 pub const CAPTION_MARGIN: u32 = 40;
+const CAPTION_SIDE_MARGIN: u32 = 48;
 
 pub struct Player {
     /// where captions sit above the bottom edge (see [`Player::set_caption_margin`])
@@ -1614,10 +1615,11 @@ impl Player {
     fn apply_caption_style(&self) {
         let Some(mpv) = &self.mpv else { return };
         let s = store::settings_snapshot();
-        mpv.set("sub-font-size", &s.caption_size.to_string());
+        mpv.set("sub-font-size", &s.caption_size.clamp(CAPTION_SIZE_MIN, CAPTION_SIZE_MAX).to_string());
         mpv.set("sub-font", caption_font(&s.caption_font));
         mpv.set("sub-bold", "no");
         mpv.set("sub-margin-y", &self.caption_margin.get().to_string());
+        self.apply_caption_align(&s.caption_align);
         mpv.set("sub-color", &mpv_color(s.caption_color, s.caption_opacity));
         if s.caption_background {
             mpv.set("sub-border-style", "background-box");
@@ -1642,6 +1644,27 @@ impl Player {
     /// Re-applies the caption look after a caption setting changed.
     pub fn restyle_captions(&self) {
         self.apply_caption_style();
+    }
+
+    /// Moves the captions to one side (or the middle) right away, without saving.
+    pub fn set_caption_align_live(&self, key: &str) {
+        self.apply_caption_align(key);
+    }
+
+    fn apply_caption_align(&self, key: &str) {
+        let Some(mpv) = &self.mpv else { return };
+        // mpv's own side margin, read once before it is ever changed
+        static MARGIN_X: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        let default_margin = MARGIN_X.get_or_init(|| mpv.get_string("sub-margin-x").unwrap_or_else(|| "25".into()));
+        let (align, side) = caption_align_x(key);
+        mpv.set("sub-align-x", align);
+        mpv.set("sub-margin-x", &side.map_or_else(|| default_margin.clone(), |m| m.to_string()));
+    }
+
+    pub fn set_caption_size_live(&self, size: u32) {
+        if let Some(mpv) = &self.mpv {
+            mpv.set("sub-font-size", &size.clamp(CAPTION_SIZE_MIN, CAPTION_SIZE_MAX).to_string());
+        }
     }
 
     /// Re-applies settings that affect the current playback.
@@ -2809,7 +2832,24 @@ pub fn pick_caption(info: &StreamInfo, pref: &str) -> Option<usize> {
 /// the nearest match when one isn't installed.
 /// Caption looks offered in Settings and in the player's Subtitles/CC options, as (value, label).
 pub const CAPTION_FONTS: &[(&str, &str)] = &[("sans", "Sans-serif"), ("serif", "Serif"), ("mono", "Monospace"), ("casual", "Casual")];
-pub const CAPTION_SIZES: &[(u32, &str)] = &[(30, "Small"), (40, "Medium"), (52, "Large"), (64, "Extra large")];
+pub const CAPTION_SIZE_MIN: u32 = 22;
+pub const CAPTION_SIZE_MAX: u32 = 64;
+const CAPTION_SIZE_REFERENCE: u32 = 40;
+
+pub fn caption_size_at(frac: f32) -> u32 {
+    let span = (CAPTION_SIZE_MAX - CAPTION_SIZE_MIN) as f32;
+    CAPTION_SIZE_MIN + (frac.clamp(0.0, 1.0) * span).round() as u32
+}
+
+pub fn caption_size_frac(size: u32) -> f32 {
+    let size = size.clamp(CAPTION_SIZE_MIN, CAPTION_SIZE_MAX);
+    (size - CAPTION_SIZE_MIN) as f32 / (CAPTION_SIZE_MAX - CAPTION_SIZE_MIN) as f32
+}
+
+pub fn caption_size_percent(size: u32) -> u32 {
+    let size = size.clamp(CAPTION_SIZE_MIN, CAPTION_SIZE_MAX);
+    (size as f32 * 100.0 / CAPTION_SIZE_REFERENCE as f32).round() as u32
+}
 pub const CAPTION_COLORS: &[(u32, &str)] = &[
     (0xFFFFFF, "White"),
     (0xFFFF00, "Yellow"),
@@ -2822,6 +2862,36 @@ pub const CAPTION_COLORS: &[(u32, &str)] = &[
 ];
 pub const CAPTION_OPACITIES: &[(u32, &str)] = &[(25, "25%"), (50, "50%"), (75, "75%"), (100, "100%")];
 pub const CAPTION_EDGES: &[(&str, &str)] = &[("outline-shadow", "Outline and shadow"), ("outline", "Outline"), ("shadow", "Drop shadow"), ("none", "None")];
+pub const CAPTION_ALIGNS: &[(&str, &str)] = &[("left", "Left"), ("center", "Center"), ("right", "Right")];
+
+/// The three places of the alignment slider: its left third, middle third and right third.
+pub fn caption_align_at(frac: f32) -> &'static str {
+    let frac = frac.clamp(0.0, 1.0);
+    if frac < 1.0 / 3.0 {
+        "left"
+    } else if frac > 2.0 / 3.0 {
+        "right"
+    } else {
+        "center"
+    }
+}
+
+/// Where the slider's knob sits for a saved alignment (unknown values read as the middle).
+pub fn caption_align_frac(key: &str) -> f32 {
+    match key {
+        "left" => 0.0,
+        "right" => 1.0,
+        _ => 0.5,
+    }
+}
+
+fn caption_align_x(key: &str) -> (&'static str, Option<u32>) {
+    match key {
+        "left" => ("left", Some(CAPTION_SIDE_MARGIN)),
+        "right" => ("right", Some(CAPTION_SIDE_MARGIN)),
+        _ => ("center", None),
+    }
+}
 
 pub fn caption_font(key: &str) -> &'static str {
     if cfg!(windows) {
@@ -3203,5 +3273,102 @@ mod queue_extend_tests {
         assert_eq!((q[0].id.as_str(), q[1].id.as_str(), q[2].id.as_str()), ("v0", "v1", "v2"));
         let unique: std::collections::HashSet<&str> = q.iter().map(|v| v.id.as_str()).collect();
         assert_eq!(unique.len(), 250);
+    }
+}
+
+#[cfg(test)]
+mod caption_size_tests {
+    use super::{CAPTION_SIZE_MAX, CAPTION_SIZE_MIN, caption_size_at, caption_size_frac, caption_size_percent};
+
+    #[test]
+    fn the_ends_of_the_slider_are_the_limits() {
+        assert_eq!(caption_size_at(0.0), CAPTION_SIZE_MIN);
+        assert_eq!(caption_size_at(1.0), CAPTION_SIZE_MAX);
+        assert_eq!(caption_size_at(-3.0), CAPTION_SIZE_MIN);
+        assert_eq!(caption_size_at(7.0), CAPTION_SIZE_MAX);
+    }
+
+    #[test]
+    fn the_smallest_size_is_a_quarter_below_the_old_small() {
+        assert!((CAPTION_SIZE_MIN as f32 - 30.0 * 0.75).abs() <= 0.5);
+        assert_eq!(CAPTION_SIZE_MAX, 64);
+    }
+
+    #[test]
+    fn every_size_survives_a_round_trip() {
+        for size in CAPTION_SIZE_MIN..=CAPTION_SIZE_MAX {
+            assert_eq!(caption_size_at(caption_size_frac(size)), size);
+        }
+    }
+
+    #[test]
+    fn the_old_presets_stay_inside_the_range() {
+        for size in [30, 40, 52, 64] {
+            assert_eq!(caption_size_at(caption_size_frac(size)), size);
+        }
+    }
+
+    #[test]
+    fn saved_sizes_outside_the_range_are_clamped() {
+        assert_eq!(caption_size_frac(5), 0.0);
+        assert_eq!(caption_size_frac(500), 1.0);
+    }
+
+    #[test]
+    fn the_default_size_reads_as_a_hundred_percent() {
+        assert_eq!(caption_size_percent(40), 100);
+        assert_eq!(caption_size_percent(CAPTION_SIZE_MAX), 160);
+    }
+}
+
+#[cfg(test)]
+mod caption_align_tests {
+    use super::{CAPTION_ALIGNS, CAPTION_SIDE_MARGIN, caption_align_at, caption_align_frac, caption_align_x};
+    use crate::store::Settings;
+
+    #[test]
+    fn the_sides_get_a_margin_and_the_middle_keeps_the_default() {
+        assert_eq!(caption_align_x("left"), ("left", Some(CAPTION_SIDE_MARGIN)));
+        assert_eq!(caption_align_x("right"), ("right", Some(CAPTION_SIDE_MARGIN)));
+        assert_eq!(caption_align_x("center"), ("center", None));
+    }
+
+    #[test]
+    fn unknown_values_fall_back_to_the_middle() {
+        assert_eq!(caption_align_x(""), ("center", None));
+        assert_eq!(caption_align_x("top"), ("center", None));
+    }
+
+    #[test]
+    fn every_listed_position_maps_to_itself() {
+        for (key, _) in CAPTION_ALIGNS {
+            assert_eq!(caption_align_x(key).0, *key);
+        }
+    }
+
+    #[test]
+    fn the_slider_has_three_equal_places() {
+        assert_eq!(caption_align_at(0.0), "left");
+        assert_eq!(caption_align_at(0.3), "left");
+        assert_eq!(caption_align_at(0.5), "center");
+        assert_eq!(caption_align_at(0.7), "right");
+        assert_eq!(caption_align_at(1.0), "right");
+        assert_eq!(caption_align_at(-2.0), "left");
+        assert_eq!(caption_align_at(9.0), "right");
+    }
+
+    #[test]
+    fn the_knob_snaps_to_the_place_it_is_in() {
+        for (key, _) in CAPTION_ALIGNS {
+            assert_eq!(caption_align_at(caption_align_frac(key)), *key);
+        }
+        assert_eq!(caption_align_frac("top"), 0.5);
+    }
+
+    #[test]
+    fn captions_start_centered_and_old_settings_files_read_as_centered() {
+        assert_eq!(Settings::default().caption_align, "center");
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(old.caption_align, "center");
     }
 }
