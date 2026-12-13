@@ -258,6 +258,32 @@ pub(crate) fn navigate_in_current_tab(route: Route, window: &mut Window, cx: &mu
     }
 }
 
+/// Back to the full player of `player` (the mini player's or picture-in-picture's
+/// expand): in the tab that plays it, when that is another tab, instead of opening
+/// its video again in the current one, which left two tabs with the same video (#584).
+pub(crate) fn return_to_player_tab(route: Route, player: &Entity<Player>, window: &mut Window, cx: &mut App) {
+    let Some(app) = cx.try_global::<AppHandle>().and_then(|h| h.0.upgrade()) else { return };
+    let video = match &route {
+        Route::Watch { id, .. } => Some(id.clone()),
+        Route::Shorts(id) => id.clone(),
+        _ => None,
+    };
+    app.update(cx, |a, cx| {
+        let owns = |t: &Tab| t.player.as_ref() == Some(player) || video.as_ref().is_some_and(|v| matches!(&t.route, Route::Watch { id, .. } if id == v));
+        let current_owns = a.tabs.get(a.active_tab).and_then(|t| t.player.as_ref()) == Some(player)
+            || video.as_ref().is_some_and(|v| matches!(&a.route, Route::Watch { id, .. } if id == v));
+        if !current_owns {
+            if let Some(i) = (0..a.tabs.len()).find(|&i| i != a.active_tab && owns(&a.tabs[i])) {
+                a.switch_tab(i, window, cx);
+                if a.route == route || video.as_ref().is_some_and(|v| matches!(&a.route, Route::Watch { id, .. } if id == v)) {
+                    return;
+                }
+            }
+        }
+        a.go(route, window, cx);
+    });
+}
+
 /// Opens a page in a new tab, in the background unless `switch` is set.
 /// youtube.com stops a Short when you leave the Shorts page (for anything but a
 /// video): it doesn't play on in the mini player.
@@ -1000,6 +1026,44 @@ mod watch_page_live {
             }
             anyhow::bail!("video did not come back after restoring")
         });
+    }
+
+    fn expand_from_another_tab(independent: bool) {
+        run_app(size(px(1280.), px(800.)), move |s| s.independent_tab_playback = independent, async move |window, app, cx| {
+            let watch = Route::Watch { id: "dQw4w9WgXcQ".into(), playlist: None, start: Some(5.) };
+            window.update(cx, |_, w, cx| app.update(cx, |app, cx| app.go(watch.clone(), w, cx)))?;
+            let p = cx.update(|cx| player(cx));
+            for _ in 0..100 {
+                cx.background_executor().timer(Duration::from_millis(150)).await;
+                if cx.update(|cx| p.read(cx).time > 5.5) { break; }
+            }
+            window.update(cx, |_, w, cx| app.update(cx, |app, cx| app.new_tab(Route::Home, true, w, cx)))?;
+            cx.background_executor().timer(Duration::from_millis(500)).await;
+            // the mini player's expand
+            window.update(cx, |_, w, cx| super::return_to_player_tab(watch.clone(), &p, w, cx))?;
+            cx.background_executor().timer(Duration::from_millis(300)).await;
+            cx.update(|cx| {
+                let a = app.read(cx);
+                anyhow::ensure!(a.tabs.len() == 2, "expected two tabs, got {}", a.tabs.len());
+                anyhow::ensure!(a.active_tab == 0, "did not go back to the video's tab (active {})", a.active_tab);
+                anyhow::ensure!(matches!(&a.route, Route::Watch { id, .. } if id == "dQw4w9WgXcQ"), "the video's tab shows {:?}", a.route);
+                anyhow::ensure!(a.tabs[1].route == Route::Home, "the other tab was overwritten with {:?}", a.tabs[1].route);
+                Ok(())
+            })
+        });
+    }
+
+    /// #584: expanding the mini player goes back to the tab that plays it.
+    #[::core::prelude::v1::test]
+    #[ignore = "starts a native window and plays a public YouTube video"]
+    fn expanding_the_mini_player_returns_to_its_tab() {
+        expand_from_another_tab(false);
+    }
+
+    #[::core::prelude::v1::test]
+    #[ignore = "starts a native window and plays a public YouTube video"]
+    fn expanding_the_mini_player_returns_to_its_tab_with_independent_playback() {
+        expand_from_another_tab(true);
     }
 
     /// #529: in the normal (not theater) layout the live chat is as tall as the

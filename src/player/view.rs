@@ -1643,16 +1643,17 @@ fn return_to_player(player: &Entity<Player>, window: &mut Window, cx: &mut App) 
     };
     let pip = crate::ui::pip::handle(cx);
     if pip.is_none_or(|h| h.window_id() != window.window_handle().window_id()) {
-        navigate(route, window, cx);
+        crate::ui::app::return_to_player_tab(route, player, window, cx);
         return;
     }
     let main = crate::ui::pip::main_window(cx);
+    let player = player.clone();
     crate::ui::pip::close(window, cx);
     if let Some(main) = main {
         let _ = main.update(cx, |_, window, cx| {
             crate::ui::app::restore_window(window);
             window.activate_window();
-            crate::ui::app::navigate_in_current_tab(route, window, cx);
+            crate::ui::app::return_to_player_tab(route, &player, window, cx);
         });
     }
 }
