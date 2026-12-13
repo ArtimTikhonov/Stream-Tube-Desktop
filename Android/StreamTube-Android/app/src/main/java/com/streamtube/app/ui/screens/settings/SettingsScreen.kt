@@ -285,6 +285,13 @@ private fun contentItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         PrefItem.Group("Filters"),
         PrefItem.Custom("Blocked keywords", s.blockedKeywords.joinToString(" ")) { BlockedKeywords(s, e) },
         PrefItem.Custom("Blocked channels", "unblock") { BlockedChannels(e) },
+        PrefItem.Action(
+            "Videos marked Not interested",
+            if (s.notInterested.isEmpty()) "None" else "${s.notInterested.size} hidden from your feeds. Tap to show them again.",
+            Icons.Outlined.RestartAlt,
+        ) {
+            if (s.notInterested.isNotEmpty()) { e.set(K.notInterested, emptySet()); e.actions.toast("Those videos can show up in your feeds again") }
+        },
     )
 }
 
