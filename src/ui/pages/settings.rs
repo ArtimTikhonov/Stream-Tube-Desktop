@@ -766,6 +766,10 @@ impl SettingsPage {
                     )
                 } else {
                     match crate::api::web::account_name().filter(|_| crate::api::web::connected()) {
+                        Some(name) if crate::api::web::expired() => (
+                            tf!("{0}: YouTube no longer accepts this browser session, so videos you watch here don't reach your YouTube history. Connect it again", name),
+                            pill("web-in", Some("history"), "Connect", cx).on_click(|_, _, cx| crate::ui::app::open_web_sign_in(cx)),
+                        ),
                         Some(name) => (
                             tf!("Connected as {0}. Videos you watch here show in your YouTube history and resume where you stopped on your other devices", name),
                             pill("web-out", Some("unlink"), "Disconnect", cx).on_click(|_, _, cx| crate::ui::app::disconnect_web(cx)),

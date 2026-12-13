@@ -81,7 +81,13 @@ impl Account {
                 if let Some(sts) = super::web::reporting::sts() {
                     body["playbackContext"] = json!({ "contentPlaybackContext": { "signatureTimestamp": sts, "html5Preference": "HTML5_PREF_WANTS" } });
                 }
-                s.call("player", body)
+                let r = s.call("player", body)?;
+                // expired cookies still get a player response, with no account behind it
+                if super::web::logged_out(&r) {
+                    super::web::mark_expired();
+                    anyhow::bail!("YouTube refused the browser session");
+                }
+                Ok(r)
             }
             Session::Tv(s) => {
                 let token = s.access_token()?;
@@ -118,12 +124,8 @@ impl Account {
             self.if_current(|| ()).is_some(),
             "YouTube history account changed"
         );
-        if matches!(self.0, Session::Web(_))
-            && response
-                .pointer("/responseContext/mainAppWebResponseContext/loggedOut")
-                .and_then(Value::as_bool)
-                == Some(true)
-        {
+        if matches!(self.0, Session::Web(_)) && super::web::logged_out(&response) {
+            super::web::mark_expired();
             return Err(anyhow!(
                 "YouTube refused the browser session. Connect it again."
             ));
