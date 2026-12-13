@@ -914,7 +914,16 @@ impl WatchPage {
                             .child(pill("w-share", Some("share-2"), "Share", cx).on_click(move |_, _, cx| {
                                 copy_to_clipboard(format!("https://youtu.be/{share_id}"), cx)
                             }))
-                            .child(pill("w-dl", Some("download"), "Download", cx).on_click(move |ev, window, cx| {
+                            .child(pill(
+                                "w-dl",
+                                Some(if crate::downloads::video_state(&v_dl.id, cx) == Some(true) { "check" } else { "download" }),
+                                match crate::downloads::video_state(&v_dl.id, cx) {
+                                    Some(true) => "Downloaded",
+                                    Some(false) => "Downloading…",
+                                    None => "Download",
+                                },
+                                cx,
+                            ).on_click(move |ev, window, cx| {
                                 open_menu(ev.position(), download_menu_items(&v_dl, ev.position()), window, cx);
                             }))
                             .child(pill("w-save", Some("bookmark"), "Save", cx).on_click(move |_, window, cx| {
