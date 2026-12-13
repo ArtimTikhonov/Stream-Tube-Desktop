@@ -1161,6 +1161,68 @@ mod watch_page_live {
         });
     }
 
+    /// #310: at 2x the sound keeps playing (audio track on, not muted, its clock moving).
+    #[::core::prelude::v1::test]
+    #[ignore = "starts a native window and plays a public YouTube video"]
+    fn sound_keeps_playing_at_double_speed() {
+        run_app(size(px(1280.), px(800.)), |s| s.volume = 40., async move |window, app, cx| {
+            window.update(cx, |_, w, cx| app.update(cx, |app, cx| app.go(Route::Watch { id: "dQw4w9WgXcQ".into(), playlist: None, start: Some(20.) }, w, cx)))?;
+            let p = cx.update(|cx| player(cx));
+            for _ in 0..100 {
+                cx.background_executor().timer(Duration::from_millis(150)).await;
+                if cx.update(|cx| p.read(cx).time > 20.5) { break; }
+            }
+            cx.update(|cx| p.update(cx, |p, _| p.set_speed(2.0)));
+            let audio = |cx: &mut AsyncApp| cx.update(|cx| p.read(cx).mpv().map(|m| (m.get_string("aid"), m.get_string("mute"), m.get_f64("audio-pts"), m.get_f64("speed"), m.get_string("current-ao"))));
+            cx.background_executor().timer(Duration::from_millis(1500)).await;
+            let a = audio(cx).ok_or_else(|| anyhow::anyhow!("no player"))?;
+            cx.background_executor().timer(Duration::from_millis(2000)).await;
+            let b = audio(cx).ok_or_else(|| anyhow::anyhow!("no player"))?;
+            eprintln!("at 2x: {a:?} -> {b:?}");
+            anyhow::ensure!(b.3 == Some(2.0), "speed is {:?}", b.3);
+            anyhow::ensure!(b.0.as_deref().is_some_and(|aid| aid != "no"), "the audio track was turned off: {:?}", b.0);
+            anyhow::ensure!(b.1.as_deref() == Some("no"), "muted at 2x");
+            let moved = b.2.zip(a.2).map(|(b, a)| b - a).unwrap_or(0.);
+            anyhow::ensure!(moved > 3.0, "the audio clock moved {moved:.2}s in 2s at 2x");
+            Ok(())
+        });
+    }
+
+    /// #505: in one column the comments fold into a card, so scrolling down loads
+    /// more of Up Next instead of more comments.
+    #[::core::prelude::v1::test]
+    #[ignore = "starts a native window and opens a public YouTube video"]
+    fn a_narrow_watch_page_keeps_up_next_above_the_comments() {
+        run_app(size(px(760.), px(800.)), |_| {}, async move |window, app, cx| {
+            // the profile may restore a bigger window: make it one column
+            window.update(cx, |_, w, _| w.resize(size(px(760.), px(800.))))?;
+            cx.background_executor().timer(Duration::from_millis(400)).await;
+            window.update(cx, |_, w, cx| app.update(cx, |app, cx| app.go(Route::Watch { id: "dQw4w9WgXcQ".into(), playlist: None, start: None }, w, cx)))?;
+            let page = |cx: &mut AsyncApp| cx.update(|cx| app.read(cx).page.clone().downcast::<crate::ui::pages::watch::WatchPage>().ok());
+            let mut first = None;
+            for _ in 0..150 {
+                cx.background_executor().timer(Duration::from_millis(150)).await;
+                let Some(pg) = page(cx) else { continue };
+                let st = cx.update(|cx| pg.read(cx).narrow_state());
+                if st.2 > 0 && st.3 > 0 { first = Some(st); break; }
+            }
+            let (narrow, open, comments, related) = first.ok_or_else(|| anyhow::anyhow!("comments and Up Next did not load"))?;
+            let viewport = window.update(cx, |_, w, _| w.viewport_size())?;
+            anyhow::ensure!(narrow && !open, "expected folded comments in one column, got narrow={narrow} open={open} (window {viewport:?})");
+            let pg = page(cx).unwrap();
+            for _ in 0..6 {
+                cx.update(|cx| pg.read(cx).scroll_to_bottom());
+                window.update(cx, |_, w, _| w.refresh())?;
+                cx.background_executor().timer(Duration::from_millis(1200)).await;
+            }
+            let (_, _, comments_after, related_after) = cx.update(|cx| pg.read(cx).narrow_state());
+            eprintln!("comments {comments} -> {comments_after}, Up Next {related} -> {related_after}");
+            anyhow::ensure!(comments_after == comments, "folded comments kept loading ({comments} -> {comments_after})");
+            anyhow::ensure!(related_after > related, "scrolling down did not load more of Up Next ({related} -> {related_after})");
+            Ok(())
+        });
+    }
+
     /// #529: in the normal (not theater) layout the live chat is as tall as the
     /// player, so its list scrolls and its input stays on screen.
     #[::core::prelude::v1::test]
