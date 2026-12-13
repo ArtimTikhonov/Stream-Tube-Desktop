@@ -1,6 +1,6 @@
 //! Video surface + YouTube-style controls.
 use super::aspect;
-use super::controller::{KeyboardFeedback, Player, CAPTION_MARGIN, caption_size_at, caption_size_frac, caption_size_percent};
+use super::controller::{KeyboardFeedback, Player, CAPTION_MARGIN, caption_align_at, caption_align_frac, caption_size_at, caption_size_frac, caption_size_percent};
 use crate::i18n::{t as translate, tf};
 use crate::api::json::format_duration;
 use crate::api::services;
@@ -311,7 +311,6 @@ enum CapField {
     BgColor,
     BgOpacity,
     Edge,
-    Align,
 }
 
 pub struct PlayerView {
@@ -330,12 +329,14 @@ pub struct PlayerView {
     seek_bounds: Rc<Cell<Bounds<Pixels>>>,
     vol_bounds: Rc<Cell<Bounds<Pixels>>>,
     cap_bounds: Rc<Cell<Bounds<Pixels>>>,
+    align_bounds: Rc<Cell<Bounds<Pixels>>>,
     hover_frac: Option<f32>,
     drag_seek: Option<f32>,
     /// A press near the seek bar started a seek; the click layer ignores it.
     zone_seek: Option<Instant>,
     drag_vol: bool,
     drag_cap: Option<u32>,
+    drag_align: Option<&'static str>,
     /// pointer on the volume button/slider: in the narrow (Shorts) frame the slider
     /// only slides out then, like YouTube's
     vol_hover: bool,
@@ -375,11 +376,13 @@ impl PlayerView {
             seek_bounds: Rc::new(Cell::new(Bounds::default())),
             vol_bounds: Rc::new(Cell::new(Bounds::default())),
             cap_bounds: Rc::new(Cell::new(Bounds::default())),
+            align_bounds: Rc::new(Cell::new(Bounds::default())),
             hover_frac: None,
             drag_seek: None,
             zone_seek: None,
             drag_vol: false,
             drag_cap: None,
+            drag_align: None,
             vol_hover: false,
             last_click: None,
             press: None,
@@ -700,7 +703,7 @@ impl Render for PlayerView {
                 }
                 // PiP: dragging the picture moves the window; in the mini player it
                 // moves the mini player
-                if let Some(origin) = this.pip_press.filter(|_| this.drag_seek.is_none() && !this.drag_vol && this.drag_cap.is_none()) {
+                if let Some(origin) = this.pip_press.filter(|_| this.drag_seek.is_none() && !this.drag_vol && this.drag_cap.is_none() && this.drag_align.is_none()) {
                     if (ev.position - origin).magnitude() >= 5. {
                         this.pip_press = None;
                         this.pip_moved = true;
@@ -715,7 +718,7 @@ impl Render for PlayerView {
                 }
                 // a seek or volume drag whose release we missed (something under
                 // the pointer kept it) ends here, where the button was last held
-                if (this.drag_seek.is_some() || this.drag_vol || this.drag_cap.is_some()) && ev.pressed_button != Some(MouseButton::Left) {
+                if (this.drag_seek.is_some() || this.drag_vol || this.drag_cap.is_some() || this.drag_align.is_some()) && ev.pressed_button != Some(MouseButton::Left) {
                     this.finish_drag(cx);
                 }
                 if let Some(_) = this.drag_seek {
@@ -725,6 +728,13 @@ impl Render for PlayerView {
                 } else if this.drag_vol {
                     let f = Self::frac_in(this.vol_bounds.get(), ev.position.x);
                     this.player.update(cx, |p, _| p.set_volume_live(f as f64 * 100.0));
+                } else if this.drag_align.is_some() {
+                    let key = caption_align_at(Self::frac_in(this.align_bounds.get(), ev.position.x));
+                    if this.drag_align != Some(key) {
+                        this.drag_align = Some(key);
+                        this.player.read(cx).set_caption_align_live(key);
+                        cx.notify();
+                    }
                 } else if this.drag_cap.is_some() {
                     let size = caption_size_at(Self::frac_in(this.cap_bounds.get(), ev.position.x));
                     if this.drag_cap != Some(size) {
@@ -2406,6 +2416,10 @@ impl PlayerView {
         if std::mem::take(&mut self.drag_vol) {
             self.player.read(cx).save_volume();
         }
+        if let Some(key) = self.drag_align.take() {
+            store::update_settings(|s| s.caption_align = key.to_string());
+            self.player.read(cx).restyle_captions();
+        }
         if let Some(size) = self.drag_cap.take() {
             store::update_settings(|s| s.caption_size = size);
             self.player.read(cx).restyle_captions();
@@ -2750,8 +2764,7 @@ impl PlayerView {
                 let mut rows = vec![
                     (Menu::CaptionPick(CapField::Font), "Font family", translate(font).to_string()),
                     (Menu::CaptionPick(CapField::Color), "Font color", name(CAPTION_COLORS, &s.caption_color)),
-                    (Menu::CaptionSize, "Font size", format!("{}%", caption_size_percent(s.caption_size))),
-                    (Menu::CaptionPick(CapField::Align), "Alignment", translate(align).to_string()),
+                    (Menu::CaptionSize, "Font size", format!("{}%, {}", caption_size_percent(s.caption_size), translate(align))),
                     (Menu::CaptionPick(CapField::Opacity), "Font opacity", name(CAPTION_OPACITIES, &s.caption_opacity)),
                     (Menu::CaptionPick(CapField::Background), "Background", translate(if s.caption_background { "On" } else { "Off" }).to_string()),
                 ];
@@ -2786,6 +2799,52 @@ impl PlayerView {
                 })));
             }
             Menu::CaptionSize => {
+                let snap = store::settings_snapshot();
+                let align_key: String = self.drag_align.map(String::from).unwrap_or_else(|| snap.caption_align.clone());
+                let align_frac = caption_align_frac(&align_key);
+                let align_name = crate::player::controller::CAPTION_ALIGNS.iter().find(|(k, _)| *k == align_key).map(|(_, l)| *l).unwrap_or("Center");
+                let align_bounds = self.align_bounds.clone();
+                let tick = |at: f32| div().absolute().top(px(-1.)).left(relative(at)).ml(px(-3.)).size(px(6.)).rounded_full().bg(hsla(0., 0., 1., 0.55));
+                let align_row = div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .px_4()
+                    .h_12()
+                    .child(div().flex_none().w(px(14.)).h(px(10.)).flex().items_center().justify_start().child(div().w(px(10.)).h(px(3.)).rounded_full().bg(white())))
+                    .child(
+                        div()
+                            .id("cap-align-slider")
+                            .relative()
+                            .flex_1()
+                            .py_3()
+                            .cursor_pointer()
+                            .child(canvas(move |b, _, _| align_bounds.set(b), |_, _, _, _| {}).absolute().size_full())
+                            .child(
+                                div()
+                                    .relative()
+                                    .w_full()
+                                    .h(px(4.))
+                                    .rounded_full()
+                                    .bg(hsla(0., 0., 1., 0.3))
+                                    .child(tick(0.0))
+                                    .child(tick(0.5))
+                                    .child(tick(1.0))
+                                    .child(div().absolute().top(px(-4.)).left(relative(align_frac)).ml(px(-6.)).size(px(12.)).rounded_full().bg(white())),
+                            )
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, ev: &MouseDownEvent, _, cx| {
+                                    cx.stop_propagation();
+                                    let key = caption_align_at(Self::frac_in(this.align_bounds.get(), ev.position.x));
+                                    this.drag_align = Some(key);
+                                    this.player.read(cx).set_caption_align_live(key);
+                                    cx.notify();
+                                }),
+                            ),
+                    )
+                    .child(div().flex_none().w(px(14.)).h(px(10.)).flex().items_center().justify_end().child(div().w(px(10.)).h(px(3.)).rounded_full().bg(white())))
+                    .child(div().flex_none().w_16().text_right().text_sm().text_color(hsla(0., 0., 1., 0.7)).child(translate(align_name).to_string()));
                 let size = self.drag_cap.unwrap_or_else(|| store::settings_snapshot().caption_size);
                 let frac = caption_size_frac(size);
                 let bounds = self.cap_bounds.clone();
@@ -2827,11 +2886,12 @@ impl PlayerView {
                                 ),
                         )
                         .child(div().flex_none().text_xl().text_color(white()).child("A"))
-                        .child(div().flex_none().w_12().text_right().text_sm().text_color(hsla(0., 0., 1., 0.7)).child(format!("{}%", caption_size_percent(size)))),
-                );
+                        .child(div().flex_none().w_16().text_right().text_sm().text_color(hsla(0., 0., 1., 0.7)).child(format!("{}%", caption_size_percent(size)))),
+                )
+                .child(align_row);
             }
             Menu::CaptionPick(field) => {
-                use crate::player::controller::{CAPTION_ALIGNS, CAPTION_COLORS, CAPTION_EDGES, CAPTION_FONTS, CAPTION_OPACITIES};
+                use crate::player::controller::{CAPTION_COLORS, CAPTION_EDGES, CAPTION_FONTS, CAPTION_OPACITIES};
                 type Set = Rc<dyn Fn(&mut store::Settings)>;
                 fn num(list: &'static [(u32, &'static str)], cur: u32, set: fn(&mut store::Settings, u32)) -> Vec<(&'static str, bool, Set)> {
                     list.iter().map(|&(v, l)| (l, v == cur, Rc::new(move |s: &mut store::Settings| set(s, v)) as Set)).collect()
@@ -2848,7 +2908,6 @@ impl PlayerView {
                     CapField::BgColor => ("Background color", num(CAPTION_COLORS, s.caption_bg_color, |s, v| s.caption_bg_color = v)),
                     CapField::BgOpacity => ("Background opacity", num(CAPTION_OPACITIES, s.caption_bg_opacity, |s, v| s.caption_bg_opacity = v)),
                     CapField::Edge => ("Character edge style", text(CAPTION_EDGES, &s.caption_edge, |s, v| s.caption_edge = v.into())),
-                    CapField::Align => ("Alignment", text(CAPTION_ALIGNS, &s.caption_align, |s, v| s.caption_align = v.into())),
                 };
                 panel = panel.child(header(title, Menu::CaptionOptions, cx));
                 for (i, (label, active, set)) in choices.into_iter().enumerate() {

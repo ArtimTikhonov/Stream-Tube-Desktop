@@ -1599,11 +1599,7 @@ impl Player {
         mpv.set("sub-font", caption_font(&s.caption_font));
         mpv.set("sub-bold", "no");
         mpv.set("sub-margin-y", &self.caption_margin.get().to_string());
-        static MARGIN_X: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-        let default_margin = MARGIN_X.get_or_init(|| mpv.get_string("sub-margin-x").unwrap_or_else(|| "25".into()));
-        let (align, side) = caption_align_x(&s.caption_align);
-        mpv.set("sub-align-x", align);
-        mpv.set("sub-margin-x", &side.map_or_else(|| default_margin.clone(), |m| m.to_string()));
+        self.apply_caption_align(&s.caption_align);
         mpv.set("sub-color", &mpv_color(s.caption_color, s.caption_opacity));
         if s.caption_background {
             mpv.set("sub-border-style", "background-box");
@@ -1628,6 +1624,21 @@ impl Player {
     /// Re-applies the caption look after a caption setting changed.
     pub fn restyle_captions(&self) {
         self.apply_caption_style();
+    }
+
+    /// Moves the captions to one side (or the middle) right away, without saving.
+    pub fn set_caption_align_live(&self, key: &str) {
+        self.apply_caption_align(key);
+    }
+
+    fn apply_caption_align(&self, key: &str) {
+        let Some(mpv) = &self.mpv else { return };
+        // mpv's own side margin, read once before it is ever changed
+        static MARGIN_X: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        let default_margin = MARGIN_X.get_or_init(|| mpv.get_string("sub-margin-x").unwrap_or_else(|| "25".into()));
+        let (align, side) = caption_align_x(key);
+        mpv.set("sub-align-x", align);
+        mpv.set("sub-margin-x", &side.map_or_else(|| default_margin.clone(), |m| m.to_string()));
     }
 
     pub fn set_caption_size_live(&self, size: u32) {
@@ -2815,6 +2826,27 @@ pub const CAPTION_OPACITIES: &[(u32, &str)] = &[(25, "25%"), (50, "50%"), (75, "
 pub const CAPTION_EDGES: &[(&str, &str)] = &[("outline-shadow", "Outline and shadow"), ("outline", "Outline"), ("shadow", "Drop shadow"), ("none", "None")];
 pub const CAPTION_ALIGNS: &[(&str, &str)] = &[("left", "Left"), ("center", "Center"), ("right", "Right")];
 
+/// The three places of the alignment slider: its left third, middle third and right third.
+pub fn caption_align_at(frac: f32) -> &'static str {
+    let frac = frac.clamp(0.0, 1.0);
+    if frac < 1.0 / 3.0 {
+        "left"
+    } else if frac > 2.0 / 3.0 {
+        "right"
+    } else {
+        "center"
+    }
+}
+
+/// Where the slider's knob sits for a saved alignment (unknown values read as the middle).
+pub fn caption_align_frac(key: &str) -> f32 {
+    match key {
+        "left" => 0.0,
+        "right" => 1.0,
+        _ => 0.5,
+    }
+}
+
 fn caption_align_x(key: &str) -> (&'static str, Option<u32>) {
     match key {
         "left" => ("left", Some(CAPTION_SIDE_MARGIN)),
@@ -3237,7 +3269,7 @@ mod caption_size_tests {
 
 #[cfg(test)]
 mod caption_align_tests {
-    use super::{CAPTION_ALIGNS, CAPTION_SIDE_MARGIN, caption_align_x};
+    use super::{CAPTION_ALIGNS, CAPTION_SIDE_MARGIN, caption_align_at, caption_align_frac, caption_align_x};
     use crate::store::Settings;
 
     #[test]
@@ -3258,6 +3290,25 @@ mod caption_align_tests {
         for (key, _) in CAPTION_ALIGNS {
             assert_eq!(caption_align_x(key).0, *key);
         }
+    }
+
+    #[test]
+    fn the_slider_has_three_equal_places() {
+        assert_eq!(caption_align_at(0.0), "left");
+        assert_eq!(caption_align_at(0.3), "left");
+        assert_eq!(caption_align_at(0.5), "center");
+        assert_eq!(caption_align_at(0.7), "right");
+        assert_eq!(caption_align_at(1.0), "right");
+        assert_eq!(caption_align_at(-2.0), "left");
+        assert_eq!(caption_align_at(9.0), "right");
+    }
+
+    #[test]
+    fn the_knob_snaps_to_the_place_it_is_in() {
+        for (key, _) in CAPTION_ALIGNS {
+            assert_eq!(caption_align_at(caption_align_frac(key)), *key);
+        }
+        assert_eq!(caption_align_frac("top"), 0.5);
     }
 
     #[test]
