@@ -106,6 +106,13 @@ fn jump_to(t: f64, window: &mut Window, cx: &mut App) {
 }
 
 impl WatchPage {
+    /// Live tests: the chat list's viewport and how far it can scroll, once it has messages.
+    #[cfg(test)]
+    pub(crate) fn chat_layout(&self) -> Option<(Bounds<Pixels>, Point<Pixels>, usize, Pixels)> {
+        let chat = self.chat.as_ref()?;
+        (!chat.messages.is_empty()).then(|| (chat.scroll.bounds(), chat.scroll.max_offset(), chat.messages.len(), chat.scroll.offset().y))
+    }
+
     pub fn new(id: String, playlist_id: Option<String>, start: Option<f64>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let pl = player(cx);
         let sub = cx.subscribe(&pl, |this: &mut Self, _, ev: &PlayerEvent, cx| {
@@ -385,7 +392,7 @@ impl WatchPage {
             .border_1()
             .border_color(p.border)
             .overflow_hidden()
-            .when(!chat.hidden, |d| d.when_some(height, |d, h| d.h(h)))
+            .when(!chat.hidden, |d| d.when_some(height, |d, h| d.flex_none().h(h)))
             .child(header);
         if chat.hidden {
             return Some(panel.into_any_element());
@@ -471,7 +478,11 @@ impl WatchPage {
                     }
                 })))
             });
-        panel = panel.child(nested_scroll("chat-wrap", list)).child(input_row);
+        // Beside the player the panel is as tall as it, so the wrapper must take the room
+        // left between the header and the input (flex, shrinkable): as a plain block it
+        // grew to every message, the list never scrolled and pushed the input away (#529).
+        let wrap = nested_scroll("chat-wrap", list).when(height.is_some(), |d| d.flex().flex_col().flex_1().min_h_0());
+        panel = panel.child(wrap).child(input_row);
         Some(panel.into_any_element())
     }
 

@@ -931,6 +931,115 @@ mod tab_playback_smoke {
     }
 }
 
+#[cfg(all(test, windows))]
+mod watch_page_live {
+    use super::*;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::time::Duration;
+
+    /// Opens the app off screen with a test profile, runs `body`, and returns its result.
+    pub(super) fn run_app(size: Size<Pixels>, setup: impl FnOnce(&mut store::Settings), body: impl AsyncFnOnce(AnyWindowHandle, Entity<AppView>, &mut AsyncApp) -> anyhow::Result<()> + 'static) {
+        assert!(std::env::var_os("STREAMTUBE_DATA_DIR").is_some(), "use a dedicated test profile");
+        crate::store::init();
+        crate::store::update_settings(|s| {
+            s.volume = 0.;
+            s.sponsorblock = false;
+            s.check_updates = false;
+            s.default_quality = 360;
+            setup(s);
+        });
+        let result = Rc::new(RefCell::new(Err(anyhow::anyhow!("test did not finish"))));
+        let finished = result.clone();
+        gpui_kit::application().with_assets(crate::assets::Assets).run(move |cx| {
+            gpui_kit::init(cx);
+            crate::ui::apply_theme(None, cx);
+            crate::player::preview::init(cx);
+            crate::player::controller::init(cx);
+            let (window, app) = gpui_kit::open_window(WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(point(px(-10000.), px(-10000.)), size))),
+                show: true, focus: false, ..Default::default()
+            }, cx, |window, cx| cx.new(|cx| AppView::new(window, cx))).unwrap();
+            cx.spawn(async move |cx| {
+                let r = body(window, app, cx).await;
+                let _ = cx.update(|cx| { *finished.borrow_mut() = r; cx.quit(); });
+            }).detach();
+        });
+        result.borrow_mut().as_mut().unwrap();
+    }
+
+    /// #586: a window minimized long enough to stop decoding keeps its last picture,
+    /// and video comes back when it is restored.
+    #[::core::prelude::v1::test]
+    #[ignore = "starts a native window and plays a public YouTube video"]
+    fn a_restored_window_shows_its_last_picture_while_video_resumes() {
+        run_app(size(px(1280.), px(800.)), |s| s.background_play = true, async move |window, app, cx| {
+            window.update(cx, |_, w, cx| app.update(cx, |app, cx| app.go(Route::Watch { id: "dQw4w9WgXcQ".into(), playlist: None, start: Some(5.) }, w, cx)))?;
+            let p = cx.update(|cx| player(cx));
+            let mut frames = false;
+            for _ in 0..150 {
+                cx.background_executor().timer(Duration::from_millis(150)).await;
+                if cx.update(|cx| p.read(cx).has_frame() && p.read(cx).time > 6.) { frames = true; break; }
+            }
+            anyhow::ensure!(frames, "no picture before minimizing");
+            cx.update(|cx| p.update(cx, |p, cx| p.hide_window_now(true, cx)));
+            cx.background_executor().timer(Duration::from_millis(1500)).await;
+            let (vid, kept, t0) = cx.update(|cx| (p.read(cx).mpv().and_then(|m| m.get_string("vid")), p.read(cx).has_frame(), p.read(cx).time));
+            anyhow::ensure!(vid.as_deref() == Some("no"), "video decoding did not stop while hidden: vid={vid:?}");
+            anyhow::ensure!(kept, "the last picture was dropped while hidden");
+            let before = cx.update(|cx| p.read(cx).mpv().map(|m| m.presented_frames()).unwrap_or(0));
+            cx.update(|cx| p.update(cx, |p, cx| p.hide_window_now(false, cx)));
+            anyhow::ensure!(cx.update(|cx| p.read(cx).has_frame()), "no picture to show right after restoring");
+            for _ in 0..100 {
+                cx.background_executor().timer(Duration::from_millis(100)).await;
+                let (now, time) = cx.update(|cx| (p.read(cx).mpv().map(|m| m.presented_frames()).unwrap_or(0), p.read(cx).time));
+                if now > before + 5 && time > t0 {
+                    eprintln!("video back after restore: {} new frames", now - before);
+                    return Ok(());
+                }
+            }
+            anyhow::bail!("video did not come back after restoring")
+        });
+    }
+
+    /// #529: in the normal (not theater) layout the live chat is as tall as the
+    /// player, so its list scrolls and its input stays on screen.
+    #[::core::prelude::v1::test]
+    #[ignore = "starts a native window and opens a public YouTube live stream"]
+    fn live_chat_fits_beside_the_player_and_scrolls() {
+        let id = std::env::var("STREAMTUBE_TEST_LIVE").unwrap_or_else(|_| "jfKfPfyJRdk".into());
+        run_app(size(px(1400.), px(900.)), |s| s.theater_mode = false, async move |window, app, cx| {
+            window.update(cx, |_, w, cx| app.update(cx, |app, cx| app.go(Route::Watch { id: id.clone(), playlist: None, start: None }, w, cx)))?;
+            for _ in 0..200 {
+                cx.background_executor().timer(Duration::from_millis(150)).await;
+                let layout = cx.update(|cx| {
+                    let page = app.read(cx).page.clone().downcast::<crate::ui::pages::watch::WatchPage>().ok()?;
+                    page.read(cx).chat_layout()
+                });
+                let Some((bounds, max, n, offset)) = layout else { continue };
+                // wait for a scrollable amount of messages and a laid-out frame
+                if n < 25 || bounds.size.height <= px(0.) {
+                    eprintln!("waiting: {n} messages, list {:?}, can scroll {:?}", bounds.size, max);
+                    continue;
+                }
+                let viewport = cx.update(|cx| window.update(cx, |_, w, _| w.viewport_size()))?;
+                let max = size(max.x, max.y);
+                eprintln!("chat list {:?}, can scroll {:?}, window {:?}", bounds, max, viewport);
+                anyhow::ensure!(bounds.size.height < viewport.height, "the chat list is taller than the window: {:?}", bounds.size.height);
+                anyhow::ensure!(max.height > px(0.), "the chat list does not scroll ({n} messages)");
+                // like youtube.com: it opens on the newest messages, at the bottom
+                cx.background_executor().timer(Duration::from_millis(600)).await;
+                let offset = cx.update(|cx| app.read(cx).page.clone().downcast::<crate::ui::pages::watch::WatchPage>().ok().and_then(|p| p.read(cx).chat_layout()).map(|l| (l.1.y, l.3)));
+                eprintln!("scroll position {offset:?} (first read {offset_first:?})", offset_first = offset);
+                let (max_y, y) = offset.ok_or_else(|| anyhow::anyhow!("chat went away"))?;
+                anyhow::ensure!((-y - max_y).abs() < px(40.), "the chat is not at its newest messages: at {:?} of {:?}", -y, max_y);
+                return Ok(());
+            }
+            anyhow::bail!("the live chat did not load")
+        });
+    }
+}
+
 #[derive(Clone)]
 struct SidebarData {
     key: u64,
@@ -4515,6 +4624,22 @@ impl Render for AppView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::perf::add(&crate::perf::APP_RENDERS, 1);
         CONTROL_RECTS.with(|r| r.borrow_mut().0.clear());
+        // once per expiry: the browser session stopped counting towards the YouTube history (#519)
+        {
+            static TOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            let expired = crate::api::web::expired();
+            if expired && !TOLD.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                cx.defer(|cx| {
+                    toast_with_action(
+                        cx,
+                        t("Your browser session expired, so videos you watch don't reach your YouTube history"),
+                        Some((t("Connect").into(), Arc::new(|_, cx| open_web_sign_in(cx)))),
+                    )
+                });
+            } else if !expired {
+                TOLD.store(false, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
         {
             static FIRST: std::sync::Once = std::sync::Once::new();
             FIRST.call_once(|| crate::perf::mark("first frame"));
