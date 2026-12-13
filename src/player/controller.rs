@@ -462,14 +462,34 @@ impl Player {
         .detach();
     }
 
+    /// Live tests: the window's hidden state without the wait `set_window_hidden` has.
+    #[cfg(test)]
+    pub(crate) fn hide_window_now(&mut self, hidden: bool, cx: &mut Context<Self>) {
+        self.hide_generation = self.hide_generation.wrapping_add(1);
+        self.window_hidden = hidden;
+        self.update_video_output(cx);
+    }
+
+    /// Live tests: whether a picture is ready to paint.
+    #[cfg(test)]
+    pub(crate) fn has_frame(&self) -> bool {
+        self.frame.is_some()
+    }
+
     fn update_video_output(&mut self, cx: &mut Context<Self>) {
         let visible = self.video_visible();
         if let Some(mpv) = &self.mpv {
             mpv.set("vid", if visible && !self.audio_only { "auto" } else { "no" });
         }
         if !visible {
-            if let Some(frame) = self.frame.take() {
-                cx.drop_image(frame, None);
+            // A minimized window keeps its last picture: when it comes back, that shows
+            // while mpv reopens the video track, instead of a black frame (#586). A
+            // background tab lets go of it (there can be several).
+            let keep_last = self.foreground && self.window_hidden && !self.audio_only;
+            if !keep_last {
+                if let Some(frame) = self.frame.take() {
+                    cx.drop_image(frame, None);
+                }
             }
             for frame in self.old_frames.drain(..) {
                 cx.drop_image(frame, None);
