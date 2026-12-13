@@ -1066,6 +1066,34 @@ mod watch_page_live {
         expand_from_another_tab(true);
     }
 
+    fn history_count() -> i64 {
+        store::db().lock().query_row("SELECT COUNT(*) FROM history", [], |r| r.get(0)).unwrap_or(-1)
+    }
+
+    /// #503: confirming "Clear all watch history" (its action refreshes every page)
+    /// clears it without closing the app.
+    #[::core::prelude::v1::test]
+    #[ignore = "starts a native window"]
+    fn clearing_the_watch_history_from_its_dialog_keeps_the_app_running() {
+        run_app(size(px(1280.), px(800.)), |_| {}, async move |window, app, cx| {
+            store::history_add(&crate::api::types::VideoItem { id: "dQw4w9WgXcQ".into(), title: "test".into(), ..Default::default() });
+            anyhow::ensure!(history_count() > 0, "could not add a history entry");
+            window.update(cx, |_, w, cx| app.update(cx, |app, cx| app.go(Route::History, w, cx)))?;
+            cx.background_executor().timer(Duration::from_millis(300)).await;
+            window.update(cx, |_, w, cx| {
+                super::confirm("Clear watch history?", "", "Clear", w, cx, |_, cx| {
+                    store::history_clear();
+                    super::refresh_all_pages(cx);
+                })
+            })?;
+            // the button, inside the app view's update, as a click runs it
+            window.update(cx, |_, w, cx| app.update(cx, |app, cx| app.confirm_dialog(w, cx)))?;
+            cx.background_executor().timer(Duration::from_millis(300)).await;
+            anyhow::ensure!(history_count() == 0, "the watch history is still there");
+            Ok(())
+        });
+    }
+
     /// #529: in the normal (not theater) layout the live chat is as tall as the
     /// player, so its list scrolls and its input stays on screen.
     #[::core::prelude::v1::test]
@@ -2253,6 +2281,16 @@ impl AppView {
             toast(cx, t("Opened in a new tab"));
             cx.notify();
         }
+    }
+
+    /// The confirm dialog's button. Its action runs once this view is no longer being
+    /// updated: actions that refresh the pages (clearing the watch history) update this
+    /// view, which GPUI refuses from inside its own update and closed the app (#503).
+    fn confirm_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(Dialog::Confirm { on_confirm, .. }) = self.dialog.take() {
+            window.defer(cx, move |window, cx| on_confirm(window, cx));
+        }
+        cx.notify();
     }
 
     pub fn switch_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -4572,12 +4610,7 @@ impl AppView {
                         this.dialog = None;
                         cx.notify();
                     }))).child(
-                        pill("dlg-ok", None, confirm.clone(), cx).bg(rgb(0xcc0000)).text_color(white()).on_click(cx.listener(|this, _, window, cx| {
-                            if let Some(Dialog::Confirm { on_confirm, .. }) = this.dialog.take() {
-                                on_confirm(window, cx);
-                            }
-                            cx.notify();
-                        })),
+                        pill("dlg-ok", None, confirm.clone(), cx).bg(rgb(0xcc0000)).text_color(white()).on_click(cx.listener(|this, _, window, cx| this.confirm_dialog(window, cx))),
                     ),
                 )
                 .into_any_element(),

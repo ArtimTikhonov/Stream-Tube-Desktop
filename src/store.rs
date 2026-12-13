@@ -709,7 +709,7 @@ fn rebuild_into(old: &Connection, fresh: &std::path::Path) -> Result<()> {
     Ok(())
 }
 
-fn db() -> &'static Mutex<Connection> {
+pub(crate) fn db() -> &'static Mutex<Connection> {
     static DB: OnceLock<Mutex<Connection>> = OnceLock::new();
     DB.get_or_init(|| {
         let conn = open_checked(&data_dir().join("streamtube.db"));
