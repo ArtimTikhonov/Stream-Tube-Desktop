@@ -16,6 +16,8 @@ class ChatMessage(
     val verified: Boolean,
     /** Super Chat amount ("₹100.00"). */
     val paid: String?,
+    /** The channel's custom emoji in [text]: shortcut (":face-blue-smiling:") to its picture. */
+    val emojis: Map<String, String> = emptyMap(),
 )
 
 class ChatBatch(val messages: List<ChatMessage>, val next: String?, val timeoutMs: Long, val sendParams: String? = null)
@@ -80,17 +82,19 @@ object LiveChat {
                 null -> if (badge["customThumbnail"] != null && role == ChatRole.Viewer) role = ChatRole.Member
             }
         }
+        val emojis = HashMap<String, String>()
         return ChatMessage(
             id = J.str(r["id"]).orEmpty(),
             author = J.optText(r["authorName"]).orEmpty(),
             authorPhoto = J.smallThumb(r["authorPhoto"]),
-            text = text(r["message"]),
+            text = text(r["message"], emojis),
             role = role, verified = verified,
             paid = if (paid != null) J.optText(paid["purchaseAmountText"]) else null,
+            emojis = emojis,
         )
     }
 
-    private fun text(msg: JsonElement?): String {
+    private fun text(msg: JsonElement?, emojis: MutableMap<String, String>): String {
         val runs = J.arr(msg["runs"])
         if (runs.isEmpty()) return J.optText(msg).orEmpty()
         return buildString {
@@ -98,7 +102,11 @@ object LiveChat {
                 val t = J.str(run["text"])
                 if (t != null) { append(t); continue }
                 val e = run["emoji"] ?: continue
-                append(if (J.bool(e["isCustomEmoji"]) == true) J.s(e, "/shortcuts/0").orEmpty() else J.str(e["emojiId"]).orEmpty())
+                if (J.bool(e["isCustomEmoji"]) == true) {
+                    val shortcut = J.s(e, "/shortcuts/0").orEmpty()
+                    J.smallThumb(e["image"])?.let { if (shortcut.isNotEmpty()) emojis[shortcut] = it }
+                    append(shortcut)
+                } else append(J.str(e["emojiId"]).orEmpty())
             }
         }
     }
