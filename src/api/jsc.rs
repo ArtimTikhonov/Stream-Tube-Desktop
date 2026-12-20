@@ -307,12 +307,7 @@ pub fn solve(player: &Player, n: &[String], sig: &[String]) -> Result<Solved> {
         requests.push(json!({ "type": "sig", "challenges": todo_sig }));
     }
     let data = json!({ "type": "player", "player": player.js, "requests": requests, "output_preprocessed": false });
-    let program = format!(
-        "{}\nObject.assign(globalThis, lib);\n{}\nconsole.log(JSON.stringify(jsc({})));\n",
-        scripts.0,
-        scripts.1,
-        serde_json::to_string(&data)?
-    );
+    let program = solver_program(&scripts.0, &scripts.1, &data)?;
     let t = Instant::now();
     let stdout = run(&rt, program)?;
     let v: Value = serde_json::from_str(stdout.trim()).context("solver output is not JSON")?;
@@ -339,6 +334,31 @@ pub fn solve(player: &Player, n: &[String], sig: &[String]) -> Result<Solved> {
         eprintln!("[jsc] {} solved {} n + {} sig challenges in {:?}", rt.describe(), todo_n.len(), todo_sig.len(), t.elapsed());
     }
     Ok(out)
+}
+
+/// Adapt both the legacy Rollup IIFE and the newer esbuild IIFE emitted by ejs.
+fn solver_program(lib_script: &str, core_script: &str, data: &Value) -> Result<String> {
+    let input = serde_json::to_string(data)?;
+    // Newer bundles expose lib.lib and jsc.default, and the core uses require
+    // for the two dependencies already present in the bundled library. Resolve
+    // only these modules locally, without requiring npm or filesystem access.
+    Ok(format!(
+        r#"(function () {{
+{lib_script}
+const dependencies = lib.lib ?? lib;
+Object.assign(globalThis, dependencies);
+function require(name) {{
+    if (name === "meriyah" || name === "astring") {{
+        return dependencies[name];
+    }}
+    throw new Error("Unexpected solver dependency: " + name);
+}}
+{core_script}
+const solver = typeof jsc === "function" ? jsc : jsc.default;
+console.log(JSON.stringify(solver({input})));
+}})();
+"#
+    ))
 }
 
 /// Runs the program in the runtime, returning what it logged to the console.
@@ -469,6 +489,43 @@ mod tests {
     }
 
     #[test]
+    fn solver_program_supports_legacy_bundles() {
+        let lib = include_str!("../../third_party/ejs/yt.solver.lib.min.js");
+        let core = include_str!("../../third_party/ejs/yt.solver.core.min.js");
+        let input = json!({
+            "type": "preprocessed",
+            "preprocessed_player": "_result.n = x => x.split('').reverse().join('');",
+            "requests": [{ "type": "n", "challenges": ["abc"] }],
+        });
+        let result = run_embedded(solver_program(lib, core, &input).unwrap()).unwrap();
+        let output: Value = serde_json::from_str(&result).unwrap();
+        assert_eq!(output["responses"][0]["data"]["abc"], "cba");
+    }
+
+    #[test]
+    fn solver_program_supports_esbuild_exports_and_external_dependencies() {
+        let lib = r#"var lib = { lib: {
+            meriyah: { parse: input => input.toUpperCase() },
+            astring: { generate: input => input + "!" }
+        } };"#;
+        let core = r#"var jsc = (() => {
+            const parser = require("meriyah");
+            const generator = require("astring");
+            return { default: input => generator.generate(parser.parse(input)) };
+        })();"#;
+        let result = run_embedded(solver_program(lib, core, &json!("ok")).unwrap()).unwrap();
+        assert_eq!(result.trim(), r#""OK!""#);
+    }
+
+    #[test]
+    fn solver_program_rejects_other_external_dependencies() {
+        let lib = "var lib = { meriyah: {}, astring: {} };";
+        let core = r#"var jsc = (() => { require("fs"); return () => null; })();"#;
+        let err = run_embedded(solver_program(lib, core, &Value::Null).unwrap()).unwrap_err();
+        assert!(err.to_string().contains("Unexpected solver dependency: fs"), "{err}");
+    }
+
+    #[test]
     #[ignore = "needs network"]
     fn solves_live_challenges() {
         let p = player().unwrap();
@@ -485,7 +542,7 @@ mod tests {
         let p = player().unwrap();
         let scripts = scripts().unwrap();
         let data = json!({ "type": "player", "player": p.js, "requests": [{ "type": "n", "challenges": ["Ah-_xXRqTGCumKp9a"] }], "output_preprocessed": false });
-        let program = format!("{}\nObject.assign(globalThis, lib);\n{}\nconsole.log(JSON.stringify(jsc({})));\n", scripts.0, scripts.1, data);
+        let program = solver_program(&scripts.0, &scripts.1, &data).unwrap();
         let t = Instant::now();
         let out = run_embedded(program).unwrap();
         println!("{out} in {:?}", t.elapsed());
